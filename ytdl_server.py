@@ -52,7 +52,11 @@ FFMPEG_PATH = os.environ.get("FFMPEG_PATH", "")               # empty = find ffm
 UPDATE_ON_START = os.environ.get("UPDATE_ON_START", "1") == "1"
 LOG_FILE = os.environ.get("LOG_FILE", str(BASE_DIR / "ytdl.log"))
 PIP_SPEC = 'yt-dlp[default]'
-
+# "Распознать" button: Whisper server on the same PC reads the downloaded file from disk
+WHISPER_URL = os.environ.get("WHISPER_URL", "http://127.0.0.1:9000").rstrip("/")  # empty = hide the button
+WHISPER_API_KEY = os.environ.get("WHISPER_API_KEY", "")
+WHISPER_FORMATS = os.environ.get("WHISPER_FORMATS", "")       # empty = Whisper's default (md,srt)
+MEDIA_EXT = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".mp3", ".m4a", ".opus", ".ogg", ".aac", ".wav", ".flac"}
 
 
 def storage_dir():
@@ -177,6 +181,9 @@ def _load_saved_jobs():
         if job.get("status") in ("queued", "running"):
             job.update(status="error", error="Сервер был перезапущен во время скачивания")
         job["files"] = [x for x in job.get("files", []) if (d / x["name"]).is_file()]
+        tr = job.get("tr")
+        if tr:
+            tr["files"] = [x for x in tr.get("files", []) if (d / x["name"]).is_file()]
         JOBS[job["id"]] = job
 
 
@@ -309,12 +316,128 @@ def _cleanup_loop():
             cutoff = time.time() - KEEP_DAYS * 86400
             for jid, job in list(JOBS.items()):
                 if (job["status"] in ("done", "error", "cancelled") and job.get("created", 0) < cutoff
+                        and not _tr_active(job)  # Whisper still needs the file
                         and jdir(job).is_dir()):  # skip if the drive is offline
                     shutil.rmtree(jdir(job), ignore_errors=True)
                     with JOBS_LOCK:
                         JOBS.pop(jid, None)
                     log.info("[%s] removed (older than %s days)", jid, KEEP_DAYS)
         time.sleep(3600)
+
+
+# ---------------------------------------------------------------- transcription via Whisper server
+# job["tr"] = {status: queued|running|done|error, progress, ahead, wids: [Whisper job ids],
+#              files: [{name, size}] (transcripts in the job folder), error, note}
+class WhisperError(Exception):
+    pass
+
+
+def _whisper(method, path, body=None, timeout=15):
+    import urllib.request
+    import urllib.error
+    req = urllib.request.Request(WHISPER_URL + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    if WHISPER_API_KEY:
+        req.add_header("Authorization", f"Bearer {WHISPER_API_KEY}")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read().decode("utf-8")).get("detail")
+        except Exception:  # noqa: BLE001
+            detail = None
+        raise WhisperError(f"Whisper {e.code}: {detail or e.reason}") from None
+    except (urllib.error.URLError, OSError) as e:
+        raise WhisperError(f"Whisper-сервер недоступен ({WHISPER_URL}): {getattr(e, 'reason', e)}") from None
+
+
+def _tr_active(job):
+    return (job.get("tr") or {}).get("status") in ("queued", "running")
+
+
+def _media_files(job):
+    return [f["name"] for f in job.get("files") or [] if Path(f["name"]).suffix.lower() in MEDIA_EXT]
+
+
+def start_transcription(job):
+    names = _media_files(job)
+    if not names:
+        raise HTTPException(400, "Нет аудио или видео для распознавания")
+    wids = []
+    for name in names:
+        body = {"path": str(jdir(job) / name), "output_dir": str(jdir(job)), "overwrite": True}
+        if WHISPER_FORMATS:
+            body["formats"] = WHISPER_FORMATS
+        try:
+            res = _whisper("POST", "/v1/local/transcribe", body)
+        except WhisperError as e:
+            raise HTTPException(502, str(e)) from None
+        wids += [j["id"] for j in res.get("jobs", [])]
+    _update(job, tr={"status": "queued", "progress": 0, "ahead": None, "wids": wids, "files": [],
+                     "error": None, "note": None, "started": time.time()})
+    _save(job)
+    log.info("[%s] transcription queued in Whisper: %s", job["id"], ", ".join(wids))
+
+
+def _poll_transcription(job, queue_list):
+    tr = job["tr"]
+    states = []
+    for wid in tr["wids"]:
+        try:
+            states.append(_whisper("GET", f"/v1/jobs/{wid}"))
+        except WhisperError as e:
+            if " 404:" in str(e):
+                states.append({"status": "error", "error": "Задача пропала из Whisper (сервер перезапускался?)"
+                                                           " — нажмите «Распознать» ещё раз"})
+            else:
+                _update(job, tr=dict(tr, note=str(e)))  # Whisper is down/restarting: keep waiting
+                return
+    new = dict(tr, note=None)
+    errors = [s.get("error") or "ошибка" for s in states if s["status"] == "error"]
+    if all(s["status"] in ("done", "error") for s in states):
+        files = []
+        for s in states:
+            for p in s.get("outputs") or []:
+                p = Path(p)
+                if p.is_file():
+                    files.append({"name": p.name, "size": p.stat().st_size})
+        new.update(status="error" if errors and not files else "done", progress=100, ahead=None,
+                   files=files, error="; ".join(errors)[:600] or None, finished=time.time())
+        log.info("[%s] transcription %s: %s", job["id"], new["status"],
+                 ", ".join(f["name"] for f in files) or new["error"])
+    elif any(s["status"] == "running" for s in states):
+        new.update(status="running", ahead=None,
+                   progress=round(sum(s.get("progress") or 0 for s in states) / len(states)))
+    else:
+        first = min(s["created"] for s in states)
+        new.update(status="queued", ahead=sum(1 for q in queue_list
+                                              if q["status"] in ("queued", "running") and q["created"] < first
+                                              and q["id"] not in tr["wids"]))
+    changed = new["status"] != tr["status"]
+    _update(job, tr=new)
+    if changed:
+        _save(job)
+
+
+def _transcription_loop():
+    while True:
+        time.sleep(3)
+        active = [j for j in list(JOBS.values()) if _tr_active(j)]
+        if not active:
+            continue
+        queue_list = []
+        if any(j["tr"]["status"] == "queued" for j in active):
+            try:
+                queue_list = _whisper("GET", "/v1/jobs")
+            except WhisperError:
+                pass
+        for job in active:
+            try:
+                _poll_transcription(job, queue_list)
+            except Exception:  # noqa: BLE001
+                log.exception("[%s] transcription poll failed", job["id"])
 
 
 # ---------------------------------------------------------------- API
@@ -329,7 +452,8 @@ class NewJob(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 def index():
     opts = "".join(f'<option value="{k}">{v["label"]}</option>' for k, v in QUALITY.items())
-    return WEB_PAGE.replace("{{OPTIONS}}", opts).replace("{{VERSION}}", YTDLP_VERSION)
+    return (WEB_PAGE.replace("{{OPTIONS}}", opts).replace("{{VERSION}}", YTDLP_VERSION)
+            .replace("{{WHISPER}}", "true" if WHISPER_URL else "false"))
 
 
 @app.post("/api/jobs")
@@ -379,6 +503,34 @@ def get_file(jid: str, n: int):
     return FileResponse(path, filename=files[n]["name"], media_type="application/octet-stream")
 
 
+@app.post("/api/jobs/{jid}/transcribe")
+def transcribe_job(jid: str):
+    """Send the downloaded file(s) to the Whisper server; transcripts land in the same folder."""
+    if not WHISPER_URL:
+        raise HTTPException(400, "Распознавание выключено (WHISPER_URL пуст)")
+    job = _get(jid)
+    if job["status"] != "done":
+        raise HTTPException(409, "Файл ещё не скачан")
+    if _tr_active(job):
+        raise HTTPException(409, "Уже распознаётся")
+    if not jdir(job).is_dir():
+        raise HTTPException(503, f"Папка недоступна (диск отключён?): {jdir(job)}")
+    start_transcription(job)
+    return _public(job)
+
+
+@app.get("/api/jobs/{jid}/tr/{n}")
+def get_transcript(jid: str, n: int):
+    job = _get(jid)
+    files = (job.get("tr") or {}).get("files") or []
+    if n < 0 or n >= len(files):
+        raise HTTPException(404, "Файл не найден")
+    path = jdir(job) / files[n]["name"]
+    if not path.is_file():
+        raise HTTPException(404, "Файл удалён")
+    return FileResponse(path, filename=files[n]["name"], media_type="text/plain; charset=utf-8")
+
+
 @app.delete("/api/jobs/{jid}")
 def delete_job(jid: str):
     job = _get(jid)
@@ -425,7 +577,7 @@ def health():
     return {"ok": True, "yt_dlp": YTDLP_VERSION, "deno": deno, "ffmpeg": ffmpeg,
             "cookies": bool(COOKIES_FILE and Path(COOKIES_FILE).is_file()),
             "download_dir": str(DOWNLOAD_DIR), "fallback_dir": str(FALLBACK_DIR),
-            "storage_now": str(storage_dir()),
+            "storage_now": str(storage_dir()), "whisper_url": WHISPER_URL or None,
             "active": sum(j["status"] in ("queued", "running") for j in JOBS.values())}
 
 
@@ -454,6 +606,9 @@ button{cursor:pointer}button.primary{background:var(--acc);border-color:var(--ac
 .bar.ind>i{width:30%;animation:ind 1.2s infinite linear}@keyframes ind{from{margin-left:-30%}to{margin-left:100%}}
 .err{color:var(--err);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .files a{display:inline-block;margin:6px 8px 0 0;padding:7px 12px;border-radius:8px;background:var(--ok);color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+.files a.tr{background:#7b5cd6}
+.files button.tr{margin:6px 8px 0 0;padding:6px 12px;font-size:14px;font-weight:600;border-color:#7b5cd6;color:#7b5cd6;background:none}
+.trs{font-size:13px;color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
 .x{background:none;border:none;color:var(--muted);padding:2px 6px;font-size:18px;align-self:flex-start}
 footer{margin-top:24px;color:var(--muted);font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 footer button{padding:5px 10px;font-size:13px}
@@ -502,15 +657,47 @@ function render(jobs){
     return `<div class="job">${j.thumbnail?`<img src="${esc(j.thumbnail)}" referrerpolicy="no-referrer" alt="">`:''}
       <div class="body"><div class="title">${esc(j.title||j.url)}</div>
       <div class="meta">${esc(j.extractor||'')}${j.duration?' · '+dur(j.duration):''} · ${status}</div>
-      ${bar}${j.error?`<div class="err">${esc(j.error)}</div>`:''}<div class="files">${files}</div></div>
+      ${bar}${j.error?`<div class="err">${esc(j.error)}</div>`:''}<div class="files">${files}${trPart(j)}</div>${trStatus(j)}</div>
       <button class="x" title="${active?'Отменить':'Удалить с сервера'}" onclick="del('${j.id}')">✕</button></div>`}).join('');
 }
-async function del(id){await fetch('/api/jobs/'+id,{method:'DELETE'});load()}
+// "Распознать": send the downloaded file to the Whisper server on the same PC
+const WHISPER={{WHISPER}};
+const MEDIA=/\.(mp4|mkv|webm|mov|m4v|mp3|m4a|opus|ogg|aac|wav|flac)$/i;
+const trActive=j=>j.tr&&(j.tr.status==='queued'||j.tr.status==='running');
+function trPart(j){
+  if(!WHISPER||j.status!=='done'||!(j.files||[]).some(f=>MEDIA.test(f.name)))return'';
+  const t=j.tr;
+  const links=(t&&t.files||[]).map((f,i)=>`<a class="tr" href="/api/jobs/${j.id}/tr/${i}" download>📝 ${esc(f.name.split('.').pop().toUpperCase())} · ${size(f.size)}</a>`).join('');
+  if(trActive(j))return links;
+  const again=t&&(t.status==='done'||t.status==='error');
+  return links+`<button class="tr" type="button" title="Распознать речь на Whisper-сервере" onclick="tr('${j.id}',this)">${again?'↻ Распознать заново':'📝 Распознать'}</button>`;
+}
+function trStatus(j){
+  const t=j.tr;if(!t)return'';
+  let s='';
+  if(t.status==='queued')s='Распознавание: в очереди Whisper'+(t.ahead?` (перед ним задач: ${t.ahead})`:'');
+  else if(t.status==='running')s=`Распознавание: ${t.progress||0}%`;
+  else if(t.status==='error')return`<div class="err">Распознавание: ${esc(t.error||'ошибка')}</div>`;
+  else if(t.error)s='Распознано частично: '+esc(t.error);
+  if(t.note)s+=(s?' · ':'')+esc(t.note);
+  return s?`<div class="trs">${s}</div>`:'';
+}
+async function tr(id,btn){
+  btn.disabled=true;btn.textContent='Отправляю…';
+  const r=await fetch('/api/jobs/'+id+'/transcribe',{method:'POST'});
+  if(!r.ok){const e=await r.json().catch(()=>({}));alert(e.detail||('Ошибка '+r.status))}
+  load();
+}
+async function del(id){
+  const j=lastJobs.find(x=>x.id===id);
+  if(j&&trActive(j)&&!confirm('Файл ещё в очереди на распознавание. Удалить всё равно?'))return;
+  await fetch('/api/jobs/'+id,{method:'DELETE'});load()}
+let lastJobs=[];
 let timer;
 async function load(){
   clearTimeout(timer);
-  try{const r=await fetch('/api/jobs');const jobs=await r.json();render(jobs);
-    timer=setTimeout(load,jobs.some(j=>j.status==='running'||j.status==='queued')?1500:10000)}
+  try{const r=await fetch('/api/jobs');const jobs=await r.json();lastJobs=jobs;render(jobs);
+    timer=setTimeout(load,jobs.some(j=>j.status==='running'||j.status==='queued')?1500:jobs.some(trActive)?4000:10000)}
   catch(e){timer=setTimeout(load,5000)}
 }
 $('#upd').onclick=async()=>{
@@ -537,6 +724,7 @@ def _wait_port_free(port, timeout=30):
 
 _load_saved_jobs()
 threading.Thread(target=_cleanup_loop, daemon=True).start()
+threading.Thread(target=_transcription_loop, daemon=True).start()
 
 if __name__ == "__main__":
     import uvicorn

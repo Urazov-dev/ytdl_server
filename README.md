@@ -33,7 +33,13 @@
   Если диска D нет — в `C:\ytdl-server\downloads\`; проверка идёт при каждом новом скачивании,
   так что после возвращения диска сервер сам снова пишет на D. Файлы на отключённом диске
   не отдаются (ошибка «Папка недоступна»), не удаляются автоочисткой и снова видны после `restart`.
-- ✕ — отменить скачивание или удалить файл с сервера. Через `KEEP_DAYS` дней файлы удаляются сами.
+- **📝 Распознать** — отправляет скачанный файл в Whisper-сервер на этом же ПК (`C:\whisper-server`, порт 9000).
+  Файл не качается второй раз: Whisper читает его с диска. Под карточкой видно «в очереди Whisper (перед ним задач: N)»
+  и проценты; потом появляются фиолетовые кнопки **📝 MD / 📝 SRT** с текстом. Тексты лежат в той же папке, что и видео.
+  Whisper обрабатывает задачи по очереди: если он занят большой пачкой, файл ждёт её окончания.
+  **↻ Распознать заново** перезаписывает тексты. Перезапуск ytdl-server распознавание не прерывает.
+- ✕ — отменить скачивание или удалить файл с сервера. Через `KEEP_DAYS` дней файлы удаляются сами
+  (вместе с текстами; пока файл в очереди на распознавание, он не удаляется).
 - Ссылка `http://192.168.x.x:9100/?url=<ссылка>` сразу добавляет скачивание — подходит для
   быстрой команды на iPhone («Поделиться» → команда открывает этот URL) или для закладки-букмарклета:
   ```
@@ -54,7 +60,9 @@ YouTube часто ломает скачивание — первым делом
 
 ## Настройки — `ytdl.env`
 
-`PORT`, `DOWNLOAD_DIR` (`D:\Storage\Ytdl`), `FALLBACK_DIR` (`C:\ytdl-server\downloads`), `KEEP_DAYS`, `MAX_PARALLEL`, `MAX_ITEMS`, `UPDATE_ON_START`, `COOKIES_FILE`, `DENO_PATH`, `FFMPEG_PATH`.
+`PORT`, `DOWNLOAD_DIR` (`D:\Storage\Ytdl`), `FALLBACK_DIR` (`C:\ytdl-server\downloads`), `KEEP_DAYS`, `MAX_PARALLEL`, `MAX_ITEMS`, `UPDATE_ON_START`, `COOKIES_FILE`, `DENO_PATH`, `FFMPEG_PATH`,
+`WHISPER_URL` (`http://127.0.0.1:9000`, пусто — кнопки «Распознать» нет), `WHISPER_API_KEY` (если в `whisper.env` задан `API_KEY`), `WHISPER_FORMATS` (по умолчанию `md,srt`).
+Новая установка: `install` сам создаёт `ytdl.env` из `ytdl.env.example`.
 
 ## Если не скачивается
 
@@ -65,6 +73,8 @@ YouTube часто ломает скачивание — первым делом
 | `No supported JavaScript runtime` / `n challenge solving failed` | проверить `deno` в `status`; `winget install DenoLand.Deno`, затем `install` заново |
 | `ffmpeg not found` / `Postprocessing` | ffmpeg в PATH или `FFMPEG_PATH` в `ytdl.env` |
 | Любая другая ошибка YouTube | `.\ytdl_service.ps1 update` |
+| «Whisper-сервер недоступен» | Whisper не запущен: `C:\whisper-server\whisper_service.ps1 status`; адрес — `WHISPER_URL` |
+| «Задача пропала из Whisper» | Whisper перезапускали, его очередь не сохраняется — нажать «Распознать» ещё раз |
 | Страница не открывается с телефона | `status` → сервер работает? `firewall` от администратора; телефон в той же сети |
 | `not digitally signed` | `Get-ChildItem *.ps1 \| Unblock-File` |
 
@@ -75,4 +85,8 @@ Cookies — это вход в твой аккаунт: держи файл то
 `ytdl_server.py` — FastAPI + yt-dlp как библиотека. Очередь (`MAX_PARALLEL` потоков), прогресс через
 progress hooks, каждое скачивание в своей папке `<хранилище>\<id>\` (путь в поле `dir` задачи) с `job.json` (список переживает перезапуск).
 Эндпоинты: `GET /`, `POST /api/jobs {url, quality}`, `GET /api/jobs`, `GET /api/jobs/{id}/file/{n}`,
-`DELETE /api/jobs/{id}`, `POST /api/update`, `GET /health`.
+`POST /api/jobs/{id}/transcribe`, `GET /api/jobs/{id}/tr/{n}`, `DELETE /api/jobs/{id}`, `POST /api/update`, `GET /health`.
+
+Распознавание: `POST /api/jobs/{id}/transcribe` вызывает у Whisper `POST /v1/local/transcribe {path, output_dir=папка задачи, overwrite}`
+и сохраняет id задач Whisper в поле `tr` (в `job.json`). Фоновый поток раз в 3 с опрашивает `GET /v1/jobs/{id}`
+(и `GET /v1/jobs` — место в очереди), по готовности записывает в `tr.files` пути к `.md`/`.srt`.

@@ -105,6 +105,10 @@ switch ($Command.ToLower()) {
     'install' {
         Assert-Admin
         Update-SessionPath
+        if (-not (Test-Path $EnvFile)) {
+            Copy-Item (Join-Path $Base 'ytdl.env.example') $EnvFile
+            Write-Host 'Created ytdl.env from ytdl.env.example'
+        }
         $py = Get-Python
         Write-Host "Python: $py"
 
