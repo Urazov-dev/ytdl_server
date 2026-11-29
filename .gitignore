@@ -1,0 +1,7 @@
+ytdl.env
+cookies.txt
+*.cookies.txt
+downloads/
+ytdl.log*
+__pycache__/
+ytdl-server-context.md
