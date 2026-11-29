@@ -3,11 +3,27 @@
 Открываешь `http://192.168.x.x:9100/` с любого устройства дома, вставляешь ссылку, получаешь файл.
 Внутри yt-dlp: кроме YouTube и X работают Instagram, TikTok, Vimeo, Reddit и ещё ~1800 сайтов.
 
+*Self-hosted web UI for yt-dlp on a Windows PC: paste a link on any device in your home network, get the video or audio file; optional one-click transcription via a local [Whisper server](https://github.com/Urazov-dev/whisper_server).*
+
+## Возможности
+
+- **Одна страница для всех устройств**: телефон, планшет, ноутбук. Ничего ставить не нужно, только браузер.
+- **Качество на выбор**: MP4 до 1080p (H.264 + AAC, открывается везде), MP4 до 720p, максимум (до 4K, MKV), только звук MP3 или M4A.
+- **Очередь и прогресс**: несколько скачиваний одновременно, скорость, оставшееся время, отмена. Список переживает перезапуск сервера.
+- **Плейлисты и твиты с несколькими видео** (до `MAX_ITEMS`). Ссылка `watch?v=…&list=…` качает только само видео.
+- **Быстрые команды**: `http://<IP>:9100/?url=<ссылка>` для «Поделиться» на iPhone/Android или для закладки-букмарклета.
+- **📝 Распознать**: скачанный файл одной кнопкой уходит в [Whisper-сервер](https://github.com/Urazov-dev/whisper_server) на этом же ПК. Текст `.md`/`.srt` появляется рядом с видео.
+- **Хранилище с запасным вариантом**: `D:\Storage\Ytdl`, без диска D: — папка `downloads` рядом с сервером; автоудаление через `KEEP_DAYS` дней.
+- **Служба Windows**: задача Планировщика, старт вместе с ПК без входа в систему; yt-dlp обновляется при каждом старте и кнопкой на странице.
+- **Cookies** (`cookies.txt`) помогают с роликами 18+, закрытыми аккаунтами и проверкой «вы не бот» (обход не гарантирован).
+
+Нужно: Windows 10/11, Python 3 (используется тот же, что у Whisper-сервера), ffmpeg в PATH. Deno (нужен yt-dlp для YouTube) установщик поставит сам.
+
 ## Установка (один раз)
 
 Нужно: Python и ffmpeg в PATH (уже стоят для Whisper). Deno скрипт поставит сам через winget.
 
-1. Распаковать в `C:\ytdl-server\`.
+1. Скачать в `C:\ytdl-server\`: `git clone https://github.com/Urazov-dev/ytdl_server.git C:\ytdl-server` (или распаковать архив).
 2. PowerShell **от администратора**:
    ```powershell
    cd C:\ytdl-server
