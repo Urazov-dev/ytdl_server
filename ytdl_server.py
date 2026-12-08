@@ -640,8 +640,6 @@ async function add(url,quality){
   load();return true;
 }
 $('#f').onsubmit=async e=>{e.preventDefault();if(await add($('#url').value,$('#q').value))$('#url').value=''};
-// paste a link -> start immediately
-$('#url').addEventListener('paste',()=>setTimeout(()=>{const v=$('#url').value.trim();if(/^https?:\/\/\S+$/.test(v))$('#f').requestSubmit()},50));
 // /?url=...&q=... (bookmarklet / iPhone Shortcuts / Android share)
 if(qs.get('url')){add(qs.get('url'),$('#q').value);history.replaceState(null,'','/')}
 
