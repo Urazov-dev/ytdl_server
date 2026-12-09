@@ -1,0 +1,2 @@
+# Names check_doc_refs.py (dev-workflow plugin) must not look for in this repo: external libraries.
+TestClient             # FastAPI test client

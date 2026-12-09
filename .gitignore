@@ -4,7 +4,7 @@ cookies.txt
 downloads/
 ytdl.log*
 __pycache__/
-ytdl-server-context.md
 REVIEW.md
 .pytest_cache/
 Screenshot*.png
+PROJECT_CONTEXT.md
