@@ -23,10 +23,10 @@
 
 Нужно: Python и ffmpeg в PATH (уже стоят для Whisper). Deno скрипт поставит сам через winget.
 
-1. Скачать в `C:\ytdl-server\`: `git clone https://github.com/Urazov-dev/ytdl_server.git C:\ytdl-server` (или распаковать архив).
+1. Скачать в `C:\Projects\ytdl-server\`: `git clone https://github.com/Urazov-dev/ytdl_server.git C:\Projects\ytdl-server` (или распаковать архив).
 2. PowerShell **от администратора**:
    ```powershell
-   cd C:\ytdl-server
+   cd C:\Projects\ytdl-server
    Get-ChildItem *.ps1 | Unblock-File
    .\ytdl_service.ps1 install
    ```
@@ -46,10 +46,10 @@
   | Максимум | до 4K, VP9/AV1, контейнер MKV |
   | MP3 / M4A | только звук |
 - Кнопка «⬇ MP4 · 120 МБ» отдаёт файл в браузер. Файлы также лежат на ПК в `D:\Storage\Ytdl\<id>\`.
-  Если диска D нет — в `C:\ytdl-server\downloads\`; проверка идёт при каждом новом скачивании,
+  Если диска D нет — в `C:\Projects\ytdl-server\downloads\`; проверка идёт при каждом новом скачивании,
   так что после возвращения диска сервер сам снова пишет на D. Файлы на отключённом диске
   не отдаются (ошибка «Папка недоступна»), не удаляются автоочисткой и снова видны после `restart`.
-- **📝 Распознать** — отправляет скачанный файл в Whisper-сервер на этом же ПК (`C:\whisper-server`, порт 9000).
+- **📝 Распознать** — отправляет скачанный файл в Whisper-сервер на этом же ПК (`C:\Projects\whisper-server`, порт 9000).
   Файл не качается второй раз: Whisper читает его с диска. Под карточкой видно «в очереди Whisper (перед ним задач: N)»
   и проценты; потом появляются фиолетовые кнопки **📝 MD / 📝 SRT** с текстом. Тексты лежат в той же папке, что и видео.
   Whisper обрабатывает задачи по очереди: если он занят большой пачкой, файл ждёт её окончания.
@@ -76,7 +76,7 @@ YouTube часто ломает скачивание — первым делом
 
 ## Настройки — `ytdl.env`
 
-`PORT`, `DOWNLOAD_DIR` (`D:\Storage\Ytdl`), `FALLBACK_DIR` (`C:\ytdl-server\downloads`), `KEEP_DAYS`, `MAX_PARALLEL`, `MAX_ITEMS`, `UPDATE_ON_START`, `COOKIES_FILE`, `DENO_PATH`, `FFMPEG_PATH`,
+`PORT`, `DOWNLOAD_DIR` (`D:\Storage\Ytdl`), `FALLBACK_DIR` (`C:\Projects\ytdl-server\downloads`), `KEEP_DAYS`, `MAX_PARALLEL`, `MAX_ITEMS`, `UPDATE_ON_START`, `COOKIES_FILE`, `DENO_PATH`, `FFMPEG_PATH`,
 `WHISPER_URL` (`http://127.0.0.1:9000`, пусто — кнопки «Распознать» нет), `WHISPER_API_KEY` (если в `whisper.env` задан `API_KEY`), `WHISPER_FORMATS` (по умолчанию `md,srt`).
 Новая установка: `install` сам создаёт `ytdl.env` из `ytdl.env.example`.
 
@@ -84,7 +84,7 @@ YouTube часто ломает скачивание — первым делом
 
 | Ошибка | Что делать |
 |---|---|
-| `Sign in to confirm you're not a bot` / `age-restricted` | положить cookies YouTube в `C:\ytdl-server\cookies.txt` (расширение «Get cookies.txt LOCALLY», формат Netscape), `restart` |
+| `Sign in to confirm you're not a bot` / `age-restricted` | положить cookies YouTube в `C:\Projects\ytdl-server\cookies.txt` (расширение «Get cookies.txt LOCALLY», формат Netscape), `restart` |
 | X: `No video could be found` / `NSFW` / закрытый аккаунт | то же — cookies x.com в `cookies.txt` (один файл может содержать cookies обоих сайтов) |
 | `No supported JavaScript runtime` / `n challenge solving failed` | проверить `deno` в `status`; `winget install DenoLand.Deno`, затем `install` заново |
 | `ffmpeg not found` / `Postprocessing` | ffmpeg в PATH или `FFMPEG_PATH` в `ytdl.env` |
