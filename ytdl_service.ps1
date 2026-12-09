@@ -1,6 +1,6 @@
 <#
   ytdl-server service control (Windows Task Scheduler).
-  Usage (from C:\ytdl-server):
+  Usage (from C:\Projects\ytdl-server):
     .\ytdl_service.ps1 install     # once, as Administrator: deps, Deno, task, firewall, start
     .\ytdl_service.ps1 status      # task, process, /health, URLs
     .\ytdl_service.ps1 start | stop | restart
