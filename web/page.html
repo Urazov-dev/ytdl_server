@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Скачать видео</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--text:#1d1d1b;--muted:#6f6f6a;--line:#e3e3de;--acc:#2f6fed;--err:#c0392b;--ok:#1e8e3e}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#20201f;--text:#ececea;--muted:#9a9a94;--line:#33332f;--acc:#6b9bff;--err:#ff7b6b;--ok:#5cc47a}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:760px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:20px;margin:6px 0 14px}
+form{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+input,select,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:10px 12px;background:var(--bg);color:var(--text)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row select{flex:1;min-width:200px}
+button{cursor:pointer}button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;min-width:130px}
+#msg{color:var(--err);min-height:1em;font-size:14px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;display:flex;gap:12px}
+.job img{width:120px;height:68px;object-fit:cover;border-radius:6px;flex:none;background:var(--line)}
+.body{flex:1;min-width:0}.title{font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0 4px}
+.bar>i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+.bar.ind>i{width:30%;animation:ind 1.2s infinite linear}@keyframes ind{from{margin-left:-30%}to{margin-left:100%}}
+.err{color:var(--err);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.files a{display:inline-block;margin:6px 8px 0 0;padding:7px 12px;border-radius:8px;background:var(--ok);color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+.files a.tr{background:#7b5cd6}
+.files button.tr{margin:6px 8px 0 0;padding:6px 12px;font-size:14px;font-weight:600;border-color:#7b5cd6;color:#7b5cd6;background:none}
+.trs{font-size:13px;color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
+.x{background:none;border:none;color:var(--muted);padding:2px 6px;font-size:18px;align-self:flex-start}
+footer{margin-top:24px;color:var(--muted);font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+footer button{padding:5px 10px;font-size:13px}
+@media (max-width:520px){.job img{width:84px;height:48px}}
+</style></head><body><main>
+<h1>Скачать видео — YouTube, X и др.</h1>
+<form id="f">
+  <input id="url" type="url" placeholder="Вставьте ссылку: youtube.com/…, youtu.be/…, x.com/…" required autocomplete="off">
+  <div class="row"><select id="q">{{OPTIONS}}</select><button class="primary">Скачать</button></div>
+  <div id="msg"></div>
+</form>
+<div id="jobs"></div>
+<footer><span>yt-dlp {{VERSION}}</span><button id="upd" type="button">Обновить yt-dlp</button><span id="updmsg"></span></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const size=b=>b>=1073741824?(b/1073741824).toFixed(2)+' ГБ':b>=1048576?(b/1048576).toFixed(1)+' МБ':Math.round(b/1024)+' КБ';
+const dur=s=>{if(!s)return'';s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const qs=new URLSearchParams(location.search);
+let saved=null;try{saved=localStorage.getItem('q')}catch(e){}
+if(qs.get('q'))$('#q').value=qs.get('q');else if(saved)$('#q').value=saved;
+$('#q').onchange=()=>{try{localStorage.setItem('q',$('#q').value)}catch(e){}};
+
+async function add(url,quality){
+  $('#msg').textContent='';
+  const r=await fetch('/api/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,quality})});
+  if(!r.ok){const e=await r.json().catch(()=>({}));$('#msg').textContent=e.detail||('Ошибка '+r.status);return false}
+  load();return true;
+}
+$('#f').onsubmit=async e=>{e.preventDefault();if(await add($('#url').value,$('#q').value))$('#url').value=''};
+// /?url=...&q=... (bookmarklet / iPhone Shortcuts / Android share)
+if(qs.get('url')){add(qs.get('url'),$('#q').value);history.replaceState(null,'','/')}
+
+function render(jobs){
+  $('#jobs').innerHTML=jobs.map(j=>{
+    const active=j.status==='running'||j.status==='queued';
+    const pct=j.percent;
+    const bar=active?`<div class="bar ${pct==null?'ind':''}"><i style="width:${pct??30}%"></i></div>`:'';
+    const sp=j.speed?` · ${size(j.speed)}/с`:'';const eta=j.eta?` · осталось ${dur(j.eta)}`:'';
+    const status=active?`${esc(j.phase)}${pct!=null?' · '+pct+'%':''}${sp}${eta}`:
+      j.status==='done'?'Готово':j.status==='cancelled'?'Отменено':'Ошибка';
+    const files=(j.files||[]).map((f,i)=>`<a href="/api/jobs/${j.id}/file/${i}" download>⬇ ${esc(f.name.split('.').pop().toUpperCase())} · ${size(f.size)}</a>`).join('');
+    return `<div class="job">${j.thumbnail?`<img src="${esc(j.thumbnail)}" referrerpolicy="no-referrer" alt="">`:''}
+      <div class="body"><div class="title">${esc(j.title||j.url)}</div>
+      <div class="meta">${esc(j.extractor||'')}${j.duration?' · '+dur(j.duration):''} · ${status}</div>
+      ${bar}${j.error?`<div class="err">${esc(j.error)}</div>`:''}<div class="files">${files}${trPart(j)}</div>${trStatus(j)}</div>
+      <button class="x" title="${active?'Отменить':'Удалить с сервера'}" onclick="del('${j.id}')">✕</button></div>`}).join('');
+}
+// "Распознать": send the downloaded file to the Whisper server on the same PC
+const WHISPER={{WHISPER}};
+const MEDIA=/\.(mp4|mkv|webm|mov|m4v|mp3|m4a|opus|ogg|aac|wav|flac)$/i;
+const trActive=j=>j.tr&&(j.tr.status==='queued'||j.tr.status==='running');
+function trPart(j){
+  if(!WHISPER||j.status!=='done'||!(j.files||[]).some(f=>MEDIA.test(f.name)))return'';
+  const t=j.tr;
+  const links=(t&&t.files||[]).map((f,i)=>`<a class="tr" href="/api/jobs/${j.id}/tr/${i}" download>📝 ${esc(f.name.split('.').pop().toUpperCase())} · ${size(f.size)}</a>`).join('');
+  if(trActive(j))return links;
+  const again=t&&(t.status==='done'||t.status==='error');
+  return links+`<button class="tr" type="button" title="Распознать речь на Whisper-сервере" onclick="tr('${j.id}',this)">${again?'↻ Распознать заново':'📝 Распознать'}</button>`;
+}
+function trStatus(j){
+  const t=j.tr;if(!t)return'';
+  let s='';
+  if(t.status==='queued')s='Распознавание: в очереди Whisper'+(t.ahead?` (перед ним задач: ${t.ahead})`:'');
+  else if(t.status==='running')s=`Распознавание: ${t.progress||0}%`;
+  else if(t.status==='error')return`<div class="err">Распознавание: ${esc(t.error||'ошибка')}</div>`;
+  else if(t.error)s='Распознано частично: '+esc(t.error);
+  if(t.note)s+=(s?' · ':'')+esc(t.note);
+  return s?`<div class="trs">${s}</div>`:'';
+}
+async function tr(id,btn){
+  btn.disabled=true;btn.textContent='Отправляю…';
+  const r=await fetch('/api/jobs/'+id+'/transcribe',{method:'POST'});
+  if(!r.ok){const e=await r.json().catch(()=>({}));alert(e.detail||('Ошибка '+r.status))}
+  load();
+}
+async function del(id){
+  const j=lastJobs.find(x=>x.id===id);
+  if(j&&trActive(j)&&!confirm('Файл ещё в очереди на распознавание. Удалить всё равно?'))return;
+  await fetch('/api/jobs/'+id,{method:'DELETE'});load()}
+let lastJobs=[];
+let timer;
+async function load(){
+  clearTimeout(timer);
+  try{const r=await fetch('/api/jobs');const jobs=await r.json();lastJobs=jobs;render(jobs);
+    timer=setTimeout(load,jobs.some(j=>j.status==='running'||j.status==='queued')?1500:jobs.some(trActive)?4000:10000)}
+  catch(e){timer=setTimeout(load,5000)}
+}
+$('#upd').onclick=async()=>{
+  $('#updmsg').textContent='Обновляю…';
+  const r=await fetch('/api/update',{method:'POST'});const d=await r.json().catch(()=>({}));
+  if(!r.ok){$('#updmsg').textContent=d.detail||'Ошибка';return}
+  $('#updmsg').textContent='Обновлено, сервер перезапускается…';setTimeout(()=>location.reload(),8000);
+};
+load();
+</script></body></html>
