@@ -1,0 +1,104 @@
+"""Run one download job: phases and progress shown on the page, result files, error text.
+
+Layer: service. Exports: run_job(), progress_fields(), clean_error().
+run_job(job, store, storage, downloader) is what the worker pool executes for each job; it
+changes the job only through store.update / add_warning and saves job.json at the end.
+progress_fields() and clean_error() are pure and carry the page texts (Russian).
+Easy to break: a cancelled job's folder is removed here; the cancel flag is job["_cancel"],
+set by jobs/service.py delete().
+"""
+import logging
+import time
+from pathlib import Path
+
+from download.cancelled import Cancelled
+
+log = logging.getLogger("ytdl")
+
+
+def progress_fields(d: dict, known_title) -> dict | None:
+    """Job fields for one yt-dlp progress event, or None when it changes nothing."""
+    info = d.get("info_dict") or {}
+    if d["status"] == "downloading":
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        done = d.get("downloaded_bytes") or 0
+        stream = "звук" if info.get("vcodec") == "none" else ("видео" if info.get("acodec") == "none" else "файл")
+        item = ""
+        if info.get("playlist_index") and info.get("n_entries"):
+            item = f" {info['playlist_index']}/{info['n_entries']}"
+        return {"status": "running", "phase": f"Скачивание: {stream}{item}",
+                "percent": round(done * 100 / total, 1) if total else None,
+                "speed": d.get("speed"), "eta": d.get("eta"),
+                "title": known_title or info.get("title")}
+    if d["status"] == "finished":
+        return {"percent": 100, "speed": None, "eta": None}
+    return None
+
+
+def clean_error(e: Exception) -> str:
+    """yt-dlp error text without colour codes, the "ERROR: " prefix and the bug-report tail."""
+    msg = str(e).replace("\x1b[0;31m", "").replace("\x1b[0m", "")
+    if msg.startswith("ERROR: "):
+        msg = msg[7:]
+    return msg.split("; please report this issue")[0]
+
+
+class _JobEvents:
+    """Callbacks from the yt-dlp adapter, turned into job updates."""
+
+    def __init__(self, job, store):
+        self.job = job
+        self.store = store
+
+    def should_cancel(self):
+        return bool(self.job.get("_cancel"))
+
+    def on_info(self, info):
+        self.store.update(self.job, title=info.get("title") or info.get("id"), thumbnail=info.get("thumbnail"),
+                          extractor=info.get("extractor_key"), duration=info.get("duration"))
+
+    def on_progress(self, d):
+        fields = progress_fields(d, self.job.get("title"))
+        if fields:
+            self.store.update(self.job, **fields)
+
+    def on_postprocess(self, d):
+        if d["status"] == "started":
+            self.store.update(self.job, phase="Обработка ffmpeg", percent=None)
+
+    def on_ffmpeg(self):
+        self.store.update(self.job, phase="Обработка ffmpeg")
+
+    def on_warning(self, msg):
+        log.warning("[%s] %s", self.job["id"], msg)
+        self.store.add_warning(self.job, msg)
+
+    def on_error(self, msg):
+        log.error("[%s] %s", self.job["id"], msg)
+
+
+def run_job(job, store, storage, downloader) -> None:
+    if job.get("_cancel"):
+        return
+    jid = job["id"]
+    folder = Path(job["dir"])
+    store.update(job, status="running", phase="Получение информации", started=time.time())
+    log.info("[%s] start %s (%s)", jid, job["url"], job["quality"])
+    try:
+        downloader.download(job["url"], folder, job["quality"], _JobEvents(job, store))
+        files = storage.list_files(folder)
+        if not files:
+            raise RuntimeError("Файл не появился после скачивания")
+        store.update(job, status="done", phase="Готово", percent=100, files=files, finished=time.time())
+        log.info("[%s] done: %s", jid, ", ".join(f["name"] for f in files))
+    except Cancelled:
+        store.update(job, status="cancelled", phase="Отменено")
+        log.info("[%s] cancelled", jid)
+    except Exception as e:  # noqa: BLE001
+        msg = clean_error(e)
+        store.update(job, status="error", phase="Ошибка", error=msg[:600], files=storage.list_files(folder))
+        log.error("[%s] failed: %s", jid, msg)
+    finally:
+        storage.save_job(job)
+        if job["status"] == "cancelled":
+            storage.remove_dir(folder)

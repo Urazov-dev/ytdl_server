@@ -3,13 +3,14 @@ import re
 
 import pytest
 
-import ytdl_server
+from download.presets import QUALITY
+from web.page import render_page
 
 
 @pytest.fixture(scope="module")
 def html():
-    # Same string GET / returns (index() is the route handler; no HTTP client needed).
-    return ytdl_server.index()
+    # Same string GET / returns (the route only calls render_page; no HTTP client needed).
+    return render_page(QUALITY, "test", False)
 
 
 def test_no_paste_listener_or_auto_submit(html):
