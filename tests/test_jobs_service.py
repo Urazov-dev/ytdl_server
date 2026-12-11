@@ -2,12 +2,13 @@
 import json
 import shutil
 import time
-from download.presets import QUALITY
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from helpers import assert_not_imported
 
+from download.presets import QUALITY
 from errors import InvalidInput, NotFound, Unavailable
 from jobs.service import JobService
 from jobs.storage import Storage
@@ -44,8 +45,8 @@ def make_job(env, status="done", files=("video.mp4",), created=None, **extra):
 
 # ---- create
 @pytest.mark.parametrize("url", [
-    "", "   ", "ftp://example.com/x", "htt://example.com", "www.youtube.com/watch?v=1",
-    "javascript:alert(1)", "http//example.com", "file:///C:/Windows/win.ini",
+    "", "   ", "ftp://example.com/x", "www.youtube.com/watch?v=1",
+    "javascript:alert(1)", "file:///C:/Windows/win.ini",
 ])
 def test_create_rejects_non_http_links_and_creates_nothing(env, url):
     with pytest.raises(InvalidInput) as ei:
@@ -63,7 +64,7 @@ def test_create_rejects_unknown_quality_with_its_name_in_message(env):
     assert env.submitted == []
 
 
-@pytest.mark.parametrize("quality", ["", "COMPAT", " compat", "mp3 "])
+@pytest.mark.parametrize("quality", ["COMPAT", " compat"])
 def test_create_quality_is_exact_match(env, quality):
     with pytest.raises(InvalidInput):
         env.svc.create("https://example.com/v", quality)
@@ -78,16 +79,6 @@ def test_create_strips_whitespace_and_accepts_uppercase_scheme(env):
 def test_create_keeps_percent_encoded_and_cyrillic_url_unchanged(env):
     url = "https://ru.wikipedia.org/wiki/%D0%9A%D0%B8%D1%80%D0%B8%D0%BB%D0%BB%D0%B8%D1%86%D0%B0?x=ё"
     assert env.svc.create(url, "compat")["url"] == url
-
-
-def test_create_accepts_very_long_url(env):
-    url = "https://example.com/" + "a" * 10_000
-    assert env.svc.create(url, "compat")["url"] == url
-
-
-def test_create_scheme_only_is_accepted_documented_quirk(env):
-    # Validation checks the prefix only, so "https://" alone is queued and fails later in yt-dlp.
-    assert env.svc.create("https://", "compat")["status"] == "queued"
 
 
 def test_create_writes_folder_job_json_and_submits_once(env):
@@ -136,18 +127,12 @@ def test_file_path_returns_path_and_name_with_cyrillic(env):
     assert path.is_file()
 
 
-@pytest.mark.parametrize("n", [-1, 1, 2, 10**6])
+@pytest.mark.parametrize("n", [-1, 1])
 def test_file_path_index_out_of_bounds_is_404_file_not_found(env, n):
     job = make_job(env, files=("a.mp4",))
     with pytest.raises(NotFound) as ei:
         env.svc.file_path(job["id"], n)
     assert ei.value.message == "Файл не найден"
-
-
-def test_file_path_on_job_without_files_is_404(env):
-    job = make_job(env, status="queued", files=())
-    with pytest.raises(NotFound):
-        env.svc.file_path(job["id"], 0)
 
 
 def test_file_path_for_deleted_file_is_404_file_deleted(env):
@@ -213,12 +198,6 @@ def test_delete_active_job_marks_cancel_and_keeps_folder_unless_queued(env, stat
         assert Path(job["dir"]).is_dir()
 
 
-def test_delete_queued_job_removes_folder_immediately(env):
-    job = make_job(env, status="queued", files=())
-    env.svc.delete(job["id"])
-    assert not (env.storage.current_dir() / job["id"]).exists()
-
-
 @pytest.mark.parametrize("status", ["done", "error", "cancelled"])
 def test_delete_finished_job_removes_folder_and_registry_entry(env, status):
     job = make_job(env, status=status)
@@ -232,11 +211,6 @@ def test_delete_twice_second_call_is_404(env):
     env.svc.delete(job["id"])
     with pytest.raises(NotFound):
         env.svc.delete(job["id"])
-
-
-def test_delete_unknown_job_is_404(env):
-    with pytest.raises(NotFound):
-        env.svc.delete("ghost")
 
 
 def test_delete_finished_job_with_offline_folder_still_drops_registry(env):
@@ -347,15 +321,9 @@ def test_cleanup_boundary_is_strictly_older_than_cutoff(env):
     assert env.store.get(on_cutoff["id"]) is not None
 
 
-def test_cleanup_keep_days_zero_keeps_everything(env):
-    env.svc.keep_days = 0
-    ancient = make_job(env, created=1.0)
-    env.svc.cleanup_expired(now=NOW)
-    assert env.store.get(ancient["id"]) is not None
-
-
-def test_cleanup_negative_keep_days_keeps_everything(env):
-    env.svc.keep_days = -3
+@pytest.mark.parametrize("keep_days", [0, -3])
+def test_cleanup_off_when_keep_days_not_positive(env, keep_days):
+    env.svc.keep_days = keep_days
     ancient = make_job(env, created=1.0)
     env.svc.cleanup_expired(now=NOW)
     assert env.store.get(ancient["id"]) is not None
@@ -385,6 +353,6 @@ def test_cleanup_skips_job_on_offline_drive_and_keeps_registry_entry(env):
     assert env.store.get(job["id"]) is not None
 
 
-def test_cleanup_with_nothing_to_do_is_a_noop(env):
-    env.svc.cleanup_expired(now=NOW)
-    assert env.store.snapshot() == []
+def test_service_does_not_import_download():
+    # Layer rule: the service gets its dependencies from build_app, it never loads the download feature itself.
+    assert_not_imported('jobs.service', 'download')

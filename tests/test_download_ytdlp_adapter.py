@@ -1,4 +1,6 @@
 """yt-dlp adapter (download/ytdlp_adapter.py): options, hooks, cancel, logger routing. yt_dlp is faked."""
+from typing import ClassVar
+
 import pytest
 
 import download.ytdlp_adapter as adapter
@@ -34,7 +36,7 @@ class Events:
 
 
 def _dl(**kw):
-    base = dict(max_items=3, deno_path="", ffmpeg_path="", cookies_file="")
+    base = {"max_items": 3, "deno_path": "", "ffmpeg_path": "", "cookies_file": ""}
     base.update(kw)
     return YtdlpDownloader(**base)
 
@@ -80,33 +82,15 @@ def test_cookies_only_when_file_exists(tmp_path):
     assert present["cookiefile"] == str(real)
 
 
-def test_progress_hook_forwards_when_not_cancelled(tmp_path):
+@pytest.mark.parametrize("hooks, tag", [("progress_hooks", "progress"), ("postprocessor_hooks", "pp")])
+def test_hooks_forward_events_and_raise_cancelled_when_flag_set(tmp_path, hooks, tag):
     ev = Events()
-    opts = _dl().build_opts(tmp_path, "compat", ev)
-    opts["progress_hooks"][0]({"status": "downloading"})
-    assert ev.log == [("progress", {"status": "downloading"})]
-
-
-def test_progress_hook_raises_cancelled_when_flag_set(tmp_path):
-    ev = Events(cancel=True)
-    opts = _dl().build_opts(tmp_path, "compat", ev)
+    _dl().build_opts(tmp_path, "mp3", ev)[hooks][0]({"status": "started"})
+    assert ev.log == [(tag, {"status": "started"})]
+    cancelled = Events(cancel=True)
     with pytest.raises(Cancelled):
-        opts["progress_hooks"][0]({"status": "downloading"})
-    assert ev.log == []  # nothing is reported after cancel
-
-
-def test_postprocess_hook_raises_cancelled_when_flag_set(tmp_path):
-    ev = Events(cancel=True)
-    opts = _dl().build_opts(tmp_path, "mp3", ev)
-    with pytest.raises(Cancelled):
-        opts["postprocessor_hooks"][0]({"status": "started"})
-
-
-def test_postprocess_hook_forwards_when_not_cancelled(tmp_path):
-    ev = Events()
-    opts = _dl().build_opts(tmp_path, "mp3", ev)
-    opts["postprocessor_hooks"][0]({"status": "started"})
-    assert ev.log == [("pp", {"status": "started"})]
+        _dl().build_opts(tmp_path, "mp3", cancelled)[hooks][0]({"status": "started"})
+    assert cancelled.log == []  # nothing is reported after cancel
 
 
 def test_logger_routes_merger_messages_and_ignores_debug_and_info(tmp_path):
@@ -124,7 +108,7 @@ def test_logger_routes_merger_messages_and_ignores_debug_and_info(tmp_path):
 
 class _FakeYDL:
     info = None
-    processed = []
+    processed: ClassVar[list] = []
 
     def __init__(self, opts):
         self.opts = opts

@@ -1,13 +1,15 @@
 """Transcription: next_tr_state (pure) and TranscribeService start/poll (fake Whisper client, real JobService)."""
 import shutil
+import threading
 import time
-from download.presets import QUALITY
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from helpers import assert_not_imported
 
-from errors import Conflict, InvalidInput, NotFound, UpstreamError, Unavailable
+from download.presets import QUALITY
+from errors import Conflict, InvalidInput, NotFound, Unavailable, UpstreamError
 from jobs.service import JobService
 from jobs.storage import Storage
 from jobs.store import JobStore
@@ -111,6 +113,21 @@ def test_next_tr_state_clears_note_on_new_answer():
 def test_empty_wids_must_not_report_done():
     new = next_tr_state(_tr(wids=[]), [], [], _entry, NOW)
     assert new["status"] == "error"
+
+
+def test_lost_job_next_to_queued_job_stays_queued_without_keyerror():
+    # Regression (PR #4): a lost Whisper job next to a queued one raised KeyError.
+    tr = _tr(wids=["a", "b"])
+    states = [{"status": "error", "error": LOST}, {"status": "queued", "created": 50.0}]
+    queue = [{"id": "x", "status": "running", "created": 10.0}, {"id": "b", "status": "queued", "created": 50.0}]
+    new = next_tr_state(tr, states, queue, _entry, NOW)
+    assert new["status"] == "queued" and new["ahead"] == 1
+
+
+def test_only_states_without_created_give_unknown_place_in_queue():
+    tr = _tr()
+    new = next_tr_state(tr, [{"status": "queued"}], [{"id": "x", "status": "queued", "created": 1.0}], _entry, NOW)
+    assert new["status"] == "queued" and new["ahead"] is None
 
 
 def test_media_files_filters_by_extension_case_insensitive():
@@ -360,3 +377,41 @@ def test_poll_once_ignores_finished_transcriptions(env):
     env.client.get_errors = {"w9": AssertionError("must not poll finished jobs")}
     env.svc.poll_once()
     assert job["tr"]["status"] == "done"
+
+
+# ---- double submit (regression, PR #4)
+def test_second_transcribe_while_first_is_submitting_is_409(env):
+    job = make_done_job(env)
+    entered, release = threading.Event(), threading.Event()
+    real_submit = env.client.submit
+
+    def slow_submit(*a, **kw):
+        entered.set()
+        release.wait(5)
+        return real_submit(*a, **kw)
+
+    env.client.submit = slow_submit
+    t = threading.Thread(target=env.svc.start, args=(job["id"],))
+    t.start()
+    assert entered.wait(5)
+    with pytest.raises(Conflict):
+        env.svc.start(job["id"])
+    release.set()
+    t.join(5)
+    assert job["tr"]["status"] == "queued" and "_tr_submitting" not in job
+
+
+def test_failed_submit_clears_the_flag_so_retry_works(env):
+    job = make_done_job(env)
+    real_submit = env.client.submit
+    env.client.submit = lambda *a, **kw: (_ for _ in ()).throw(WhisperError("Whisper-сервер недоступен"))
+    with pytest.raises(UpstreamError):
+        env.svc.start(job["id"])
+    assert "_tr_submitting" not in job
+    env.client.submit = real_submit
+    env.svc.start(job["id"])
+    assert job["tr"]["status"] == "queued"
+
+
+def test_service_does_not_import_the_whisper_adapter():
+    assert_not_imported("transcribe.service", "transcribe.whisper_client")

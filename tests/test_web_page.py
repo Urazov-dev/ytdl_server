@@ -1,4 +1,4 @@
-"""The web page served by GET / : paste no longer auto-submits, Enter/button and /?url= still work."""
+"""Page rendering (web/page.py): placeholders, quality options, Whisper flag and the form's start rules."""
 import re
 
 import pytest
@@ -13,17 +13,37 @@ def html():
     return render_page(QUALITY, "test", False)
 
 
+def test_render_fills_every_placeholder():
+    html = render_page(QUALITY, "2026.1.1", True)
+    # CSS legitimately contains "}}", so check the three real placeholder tokens only.
+    for token in ("{{OPTIONS}}", "{{VERSION}}", "{{WHISPER}}"):
+        assert token not in html
+    assert "2026.1.1" in html
+
+
+def test_render_lists_every_quality_as_option_in_order():
+    html = render_page(QUALITY, "v", False)
+    values = re.findall(r'<option value="([^"]+)">', html)
+    assert values == list(QUALITY.keys())
+    assert QUALITY["mp3"]["label"] in html
+
+
+def test_render_whisper_flag_is_js_boolean_literal():
+    on = render_page(QUALITY, "v", True)
+    off = render_page(QUALITY, "v", False)
+    assert "true" in on and "{{WHISPER}}" not in on
+    assert off != on
+
+
 def test_no_paste_listener_or_auto_submit(html):
+    # Regression (PR #1): pasting a link must not start a download.
     assert "paste" not in html.lower()
     assert "requestSubmit" not in html
 
 
-def test_form_submit_handler_still_starts_download(html):
+def test_download_still_starts_by_form_submit_and_url_query(html):
     assert '<form id="f">' in html
     assert re.search(r"\$\('#f'\)\.onsubmit\s*=\s*async\s+e\s*=>\s*\{\s*e\.preventDefault\(\)", html)
     assert re.search(r"await add\(\$\('#url'\)\.value,\s*\$\('#q'\)\.value\)", html)
-
-
-def test_url_query_autostart_still_present(html):
     assert re.search(r"if\(qs\.get\('url'\)\)\s*\{\s*add\(qs\.get\('url'\)", html)
     assert "history.replaceState(null,'','/')" in html
