@@ -1,0 +1,32 @@
+# Offline tests and lint on every PR and on main.
+# Windows only: the service runs on a Windows PC (paths, drive letters, Task Scheduler).
+# Dependencies are not pinned on purpose: the live server installs the latest ones (pip -U),
+# so CI must break when an upstream release breaks it. Actions are pinned by commit SHA.
+# ruff checks tests/ only until the app-code findings are fixed (PROJECT_CONTEXT §1, plugin gaps).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check "yt-dlp[default]" fastapi "uvicorn[standard]" pytest "ruff==0.17.7"
+      - name: Lint
+        run: python -m ruff check tests
+      - name: Tests
+        run: python -m pytest -q tests
