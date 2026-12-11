@@ -8,10 +8,13 @@ Easy to break: paths come from job["dir"] and saved names only; never join a nam
 """
 
 import json
+import logging
 import shutil
 from pathlib import Path
 
-from jobs.state import job_dir, public
+from jobs.state import job_dir, public, saved_job_problem
+
+log = logging.getLogger("ytdl")
 
 SKIP_EXT = {".part", ".ytdl", ".json", ".temp", ".tmp"}
 
@@ -44,7 +47,7 @@ class Storage:
             pass
 
     def read_saved(self) -> list:
-        """(folder, job dict) for every readable job.json in both roots."""
+        """(folder, job dict) for every readable job.json in both roots; bad files are skipped with a log line."""
         dirs = []
         for root in (self.download_dir, self.fallback_dir):
             try:
@@ -58,9 +61,14 @@ class Storage:
             if not f.is_file():
                 continue
             try:
-                found.append((d, json.loads(f.read_text(encoding="utf-8"))))
+                job = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
+            problem = saved_job_problem(job)
+            if problem:
+                log.warning("skipped %s: %s", f, problem)
+                continue
+            found.append((d, job))
         return found
 
     def list_files(self, folder: Path) -> list:

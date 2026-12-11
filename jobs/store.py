@@ -2,7 +2,8 @@
 
 Layer: shared state. Exports: JobStore.
 JobStore owns the dict of jobs and its lock; nothing else touches them. Job dicts are handed
-out by reference, so every change to a job goes through update() / add_warning() / try_flag() (under the lock).
+out by reference, so every change to a job goes through update() / add_warning() / try_flag() / modify()
+(under the lock); modify(job, fn) runs a caller's check-then-change rule atomically.
 Easy to break: reading a job's fields without the lock is fine (single key reads), but
 read-modify-write of a job must use a method here.
 """
@@ -41,6 +42,14 @@ class JobStore:
     def update(self, job: dict, **fields) -> None:
         with self._lock:
             job.update(fields)
+
+    def modify(self, job: dict, fn):
+        """Run fn(job) under the lock and return its result: one atomic read-modify-write.
+
+        fn must be quick and must not call other JobStore methods (the lock is not re-entrant).
+        """
+        with self._lock:
+            return fn(job)
 
     def try_flag(self, job: dict, key: str) -> bool:
         """Set job[key] = True unless it is already set; True when this call set it."""

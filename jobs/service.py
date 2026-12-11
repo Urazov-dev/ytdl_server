@@ -20,6 +20,17 @@ from jobs.state import FINISHED, is_active, job_dir, public, tr_active
 log = logging.getLogger("ytdl")
 
 
+def _cancel_if_active(job: dict) -> str | None:
+    """Mark an active job cancelled (a queued one is finished at once); return its status before, else None."""
+    if not is_active(job):
+        return None
+    was = job["status"]
+    job["_cancel"] = True
+    if was == "queued":
+        job.update(status="cancelled", phase="Отменено")
+    return was
+
+
 def _new_id() -> str:
     return time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
 
@@ -102,10 +113,10 @@ class JobService:
     # ---- delete / cancel
     def delete(self, jid: str) -> dict:
         job = self.get(jid)
-        if is_active(job):
-            self.store.update(job, _cancel=True)
-            if job["status"] == "queued":
-                self.store.update(job, status="cancelled", phase="Отменено")
+        # Check and cancel in one step: the worker may switch queued -> running at the same moment.
+        was = self.store.modify(job, _cancel_if_active)
+        if was is not None:
+            if was == "queued":
                 self.storage.remove_dir(job_dir(job))
             return {"ok": True, "cancelled": True}
         self.storage.remove_dir(job_dir(job))

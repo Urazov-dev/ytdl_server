@@ -2,6 +2,7 @@
 
 import os
 import sys
+import threading
 
 import pytest
 
@@ -46,3 +47,15 @@ def test_restart_passes_through_unicode_path_and_spaces(monkeypatch, tmp_path):
         restart.restart_process(folder / "ytdl server.py", folder, delay=0)
     assert captured["argv"][1] == str(folder / "ytdl server.py")
     assert captured["cwd"] == str(folder)
+
+
+def test_start_restart_calls_on_failure_when_the_restart_raises(monkeypatch, tmp_path):
+    def boom(*a, **k):
+        raise OSError("cannot start python")
+
+    failed = threading.Event()
+    monkeypatch.setattr(restart.time, "sleep", lambda s: None)
+    monkeypatch.setattr(restart.subprocess, "Popen", boom)
+    monkeypatch.setattr(restart.os, "_exit", _raise_exit)
+    restart.start_restart(tmp_path / "ytdl_server.py", tmp_path, failed.set)
+    assert failed.wait(5)

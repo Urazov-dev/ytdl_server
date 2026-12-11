@@ -64,3 +64,19 @@ def test_store_is_safe_under_concurrent_adds_and_warnings():
         t.join()
     assert len(store.snapshot()) == 1 + 8 * 200
     assert len(job["warnings"]) == 5  # the limit holds under contention
+
+
+def test_modify_runs_the_check_and_change_atomically_and_returns_its_result():
+    store = JobStore()
+    job = {"id": "a", "status": "queued"}
+    store.add(job)
+
+    def start_if_queued(j):
+        if j["status"] != "queued":
+            return False
+        j["status"] = "running"
+        return True
+
+    assert store.modify(job, start_if_queued) is True
+    assert store.modify(job, start_if_queued) is False  # second caller sees the change
+    assert job["status"] == "running"

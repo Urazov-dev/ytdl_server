@@ -247,8 +247,8 @@ def _write_saved(root, jid, job):
 
 def test_restore_turns_running_and_queued_into_errors(env):
     dl = env.storage.download_dir
-    _write_saved(dl, "r1", {"id": "r1", "status": "running", "files": []})
-    _write_saved(dl, "q1", {"id": "q1", "status": "queued", "files": []})
+    _write_saved(dl, "r1", {"id": "r1", "status": "running", "created": 1.0, "files": []})
+    _write_saved(dl, "q1", {"id": "q1", "status": "queued", "created": 1.0, "files": []})
     env.svc.restore_saved()
     for jid in ("r1", "q1"):
         job = env.store.get(jid)
@@ -261,7 +261,12 @@ def test_restore_keeps_done_and_drops_missing_files(env):
     d = _write_saved(
         dl,
         "d1",
-        {"id": "d1", "status": "done", "files": [{"name": "here.mp4", "size": 1}, {"name": "gone.mp4", "size": 1}]},
+        {
+            "id": "d1",
+            "status": "done",
+            "created": 1.0,
+            "files": [{"name": "here.mp4", "size": 1}, {"name": "gone.mp4", "size": 1}],
+        },
     )
     (d / "here.mp4").write_bytes(b"x")
     env.svc.restore_saved()
@@ -278,6 +283,7 @@ def test_restore_filters_transcript_files_too(env):
         {
             "id": "t1",
             "status": "done",
+            "created": 1.0,
             "files": [],
             "tr": {"status": "done", "files": [{"name": "a.txt", "size": 1}, {"name": "b.txt", "size": 1}]},
         },
@@ -290,7 +296,9 @@ def test_restore_filters_transcript_files_too(env):
 def test_restore_uses_real_folder_location_not_saved_dir(env):
     # job.json written on another PC or under another drive letter: the folder it was found in wins.
     fb = env.storage.fallback_dir
-    _write_saved(fb, "moved", {"id": "moved", "status": "done", "dir": r"D:\Storage\Ytdl\moved", "files": []})
+    _write_saved(
+        fb, "moved", {"id": "moved", "status": "done", "created": 1.0, "dir": r"D:\Storage\Ytdl\moved", "files": []}
+    )
     env.svc.restore_saved()
     assert env.store.get("moved")["dir"] == str(fb / "moved")
 
@@ -310,7 +318,11 @@ def test_restart_round_trip_save_restore_delete(env):
 
 def test_restore_drops_file_names_that_escape_the_job_folder(env):
     dl = env.storage.download_dir
-    d = _write_saved(dl, "esc", {"id": "esc", "status": "done", "files": [{"name": "../other/secret.mp4", "size": 1}]})
+    d = _write_saved(
+        dl,
+        "esc",
+        {"id": "esc", "status": "done", "created": 1.0, "files": [{"name": "../other/secret.mp4", "size": 1}]},
+    )
     (dl / "other").mkdir()
     (dl / "other" / "secret.mp4").write_bytes(b"secret")
     env.svc.restore_saved()

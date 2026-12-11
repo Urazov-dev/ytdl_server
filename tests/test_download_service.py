@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 from helpers import assert_not_imported
 
+from download.presets import QUALITY
 from download.service import clean_error, progress_fields, run_job
 from download.ytdlp_adapter import Cancelled
+from jobs.service import JobService
 from jobs.storage import Storage
 from jobs.store import JobStore
 
@@ -297,3 +299,14 @@ def test_clean_error_strips_prefix_colours_and_report_tail(raw, expected):
 def test_service_does_not_import_yt_dlp():
     # Layer rule: the service gets its dependencies from build_app, it never loads yt-dlp itself.
     assert_not_imported("download.service", "yt_dlp")
+
+
+# ---- delete vs worker start (regression: both used to check and write without one lock)
+def test_run_job_does_not_start_a_job_that_delete_already_cancelled(env):
+    store, storage = env
+    job = _job(store, storage)  # queued, as the worker pool finds it
+    JobService(store, storage, lambda j: None, keep_days=7, qualities=QUALITY).delete(job["id"])
+    dl = FakeDownloader()
+    run_job(job, store, storage, dl)
+    assert dl.calls == []
+    assert job["status"] == "cancelled" and job["_cancel"] is True
