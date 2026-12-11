@@ -6,6 +6,7 @@ out by reference, so every change to a job goes through update() / add_warning()
 Easy to break: reading a job's fields without the lock is fine (single key reads), but
 read-modify-write of a job must use a method here.
 """
+
 import threading
 
 from jobs.state import public

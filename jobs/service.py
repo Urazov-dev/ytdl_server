@@ -8,6 +8,7 @@ Easy to break: file indexes come from the URL - only index into job["files"] / t
 never build a path from user input; cleanup must skip jobs Whisper still reads (tr_active)
 and folders on an offline drive.
 """
+
 import logging
 import time
 import uuid
@@ -42,8 +43,18 @@ class JobService:
             raise InvalidInput(f"Неизвестное качество: {quality}")
         jid = _new_id()
         d = self.storage.create_job_dir(jid)
-        job = {"id": jid, "dir": str(d), "url": url, "quality": quality, "status": "queued", "phase": "В очереди",
-               "percent": None, "title": None, "files": [], "created": time.time()}
+        job = {
+            "id": jid,
+            "dir": str(d),
+            "url": url,
+            "quality": quality,
+            "status": "queued",
+            "phase": "В очереди",
+            "percent": None,
+            "title": None,
+            "files": [],
+            "created": time.time(),
+        }
         self.store.add(job)
         self.storage.save_job(job)
         self.submit(job)
@@ -116,18 +127,27 @@ class JobService:
 
     def _existing(self, folder, entries: list) -> list:
         """Entries whose name is a plain file name (no folder part) of a file that exists in folder."""
-        return [x for x in entries
-                if isinstance(x.get("name"), str) and x["name"] == Path(x["name"]).name
-                and x["name"] not in ("", ".", "..") and self.storage.is_file(folder / x["name"])]
+        return [
+            x
+            for x in entries
+            if isinstance(x.get("name"), str)
+            and x["name"] == Path(x["name"]).name
+            and x["name"] not in ("", ".", "..")
+            and self.storage.is_file(folder / x["name"])
+        ]
+
     def cleanup_expired(self, now: float | None = None) -> None:
         """Remove finished jobs older than keep_days (0 = keep forever)."""
         if self.keep_days <= 0:
             return
         cutoff = (time.time() if now is None else now) - self.keep_days * 86400
         for job in self.store.snapshot():
-            if (job["status"] in FINISHED and job.get("created", 0) < cutoff
-                    and not tr_active(job)  # Whisper still needs the file
-                    and self.storage.is_dir(job_dir(job))):  # skip if the drive is offline
+            if (
+                job["status"] in FINISHED
+                and job.get("created", 0) < cutoff
+                and not tr_active(job)  # Whisper still needs the file
+                and self.storage.is_dir(job_dir(job))
+            ):  # skip if the drive is offline
                 self.storage.remove_dir(job_dir(job))
                 self.store.remove(job["id"])
                 log.info("[%s] removed (older than %s days)", job["id"], self.keep_days)

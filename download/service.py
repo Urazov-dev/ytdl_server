@@ -7,6 +7,7 @@ progress_fields() and clean_error() are pure and carry the page texts (Russian).
 Easy to break: a cancelled job's folder is removed here; the cancel flag is job["_cancel"],
 set by jobs/service.py delete().
 """
+
 import logging
 import time
 from pathlib import Path
@@ -26,10 +27,14 @@ def progress_fields(d: dict, known_title) -> dict | None:
         item = ""
         if info.get("playlist_index") and info.get("n_entries"):
             item = f" {info['playlist_index']}/{info['n_entries']}"
-        return {"status": "running", "phase": f"Скачивание: {stream}{item}",
-                "percent": round(done * 100 / total, 1) if total else None,
-                "speed": d.get("speed"), "eta": d.get("eta"),
-                "title": known_title or info.get("title")}
+        return {
+            "status": "running",
+            "phase": f"Скачивание: {stream}{item}",
+            "percent": round(done * 100 / total, 1) if total else None,
+            "speed": d.get("speed"),
+            "eta": d.get("eta"),
+            "title": known_title or info.get("title"),
+        }
     if d["status"] == "finished":
         return {"percent": 100, "speed": None, "eta": None}
     return None
@@ -38,8 +43,7 @@ def progress_fields(d: dict, known_title) -> dict | None:
 def clean_error(e: Exception) -> str:
     """yt-dlp error text without colour codes, the "ERROR: " prefix and the bug-report tail."""
     msg = str(e).replace("\x1b[0;31m", "").replace("\x1b[0m", "")
-    if msg.startswith("ERROR: "):
-        msg = msg[7:]
+    msg = msg.removeprefix("ERROR: ")
     return msg.split("; please report this issue")[0]
 
 
@@ -54,8 +58,13 @@ class _JobEvents:
         return bool(self.job.get("_cancel"))
 
     def on_info(self, info):
-        self.store.update(self.job, title=info.get("title") or info.get("id"), thumbnail=info.get("thumbnail"),
-                          extractor=info.get("extractor_key"), duration=info.get("duration"))
+        self.store.update(
+            self.job,
+            title=info.get("title") or info.get("id"),
+            thumbnail=info.get("thumbnail"),
+            extractor=info.get("extractor_key"),
+            duration=info.get("duration"),
+        )
 
     def on_progress(self, d):
         fields = progress_fields(d, self.job.get("title"))

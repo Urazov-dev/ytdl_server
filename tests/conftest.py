@@ -3,6 +3,7 @@
 Env vars are assigned (not setdefault) before import, so they win over ytdl.env.
 YTDL_ENV_FILE points at a non-existent file so the real ytdl.env is never read.
 """
+
 import os
 import sys
 import tempfile

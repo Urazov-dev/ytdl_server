@@ -5,6 +5,7 @@ A job is a plain dict: id, dir, url, quality, status, phase, percent, title, fil
 Keys starting with "_" (like "_cancel") are internal: public() drops them from API answers and job.json.
 job["tr"] holds the transcription state, see transcribe/service.py.
 """
+
 from pathlib import Path
 
 ACTIVE = ("queued", "running")

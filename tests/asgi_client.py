@@ -4,6 +4,7 @@ request(app, method, target, json=..., content=...) drives the ASGI app directly
 Response(status, headers, body). Lifespan is not run. The path is percent-decoded like a real
 server does before routing, so "%2F" inside a path segment becomes "/".
 """
+
 import asyncio
 import json as _json
 from dataclasses import dataclass
@@ -24,8 +25,9 @@ class Response:
         return self.body.decode("utf-8")
 
 
-def request(app, method: str, target: str, json=None, content: bytes | None = None,
-            headers: dict | None = None) -> Response:
+def request(
+    app, method: str, target: str, json=None, content: bytes | None = None, headers: dict | None = None
+) -> Response:
     parts = urlsplit(target)
     hdrs = {}
     if json is not None:
@@ -47,8 +49,7 @@ def request(app, method: str, target: str, json=None, content: bytes | None = No
         "path": unquote(parts.path),
         "raw_path": parts.path.encode("utf-8"),
         "query_string": parts.query.encode("utf-8"),
-        "headers": [(b"host", b"testserver")] + [(k.encode("latin-1"), v.encode("latin-1"))
-                                                 for k, v in hdrs.items()],
+        "headers": [(b"host", b"testserver")] + [(k.encode("latin-1"), v.encode("latin-1")) for k, v in hdrs.items()],
     }
 
     async def _run():

@@ -1,4 +1,5 @@
 """UpdateService rules (update/service.py) with fake pip and restart; update_on_start result."""
+
 from types import SimpleNamespace
 
 import pytest

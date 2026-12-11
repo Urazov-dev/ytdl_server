@@ -1,4 +1,5 @@
 """Page rendering (web/page.py): placeholders, quality options, Whisper flag and the form's start rules."""
+
 import re
 
 import pytest

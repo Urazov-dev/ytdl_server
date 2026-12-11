@@ -1,4 +1,5 @@
 """Pure job rules (jobs/state.py): public view, active download and active transcription."""
+
 from jobs.state import ACTIVE, FINISHED, is_active, public, tr_active
 
 

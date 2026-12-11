@@ -4,6 +4,7 @@ Layer: adapter (sockets). Exports: wait_port_free().
 wait_port_free(host, port, timeout=30) tries to bind once a second and returns when it succeeds
 or the timeout passes (uvicorn then reports the busy port itself).
 """
+
 import socket
 import time
 

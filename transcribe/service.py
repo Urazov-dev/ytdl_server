@@ -10,6 +10,7 @@ next_tr_state() is pure: Whisper job states in, the new tr dict out.
 Easy to break: a Whisper outage keeps the job waiting (note only); a 404 means Whisper lost the
 job after its restart, so the user has to press the button again. Cancelling is not supported.
 """
+
 import logging
 import time
 from pathlib import Path
@@ -32,23 +33,43 @@ def next_tr_state(tr: dict, states: list, queue_list: list, file_entry, now: flo
     """New tr dict from the Whisper job states; file_entry(path) -> {name, size} or None."""
     new = dict(tr, note=None)
     if not states:  # Whisper accepted nothing: all([]) would report "done" with no files
-        new.update(status="error", progress=100, ahead=None, files=[],
-                   error="Whisper не создал задач распознавания", finished=now)
+        new.update(
+            status="error",
+            progress=100,
+            ahead=None,
+            files=[],
+            error="Whisper не создал задач распознавания",
+            finished=now,
+        )
         return new
     errors = [s.get("error") or "ошибка" for s in states if s["status"] == "error"]
     if all(s["status"] in ("done", "error") for s in states):
         files = [e for s in states for e in map(file_entry, s.get("outputs") or []) if e]
-        new.update(status="error" if errors and not files else "done", progress=100, ahead=None,
-                   files=files, error="; ".join(errors)[:600] or None, finished=now)
+        new.update(
+            status="error" if errors and not files else "done",
+            progress=100,
+            ahead=None,
+            files=files,
+            error="; ".join(errors)[:600] or None,
+            finished=now,
+        )
     elif any(s["status"] == "running" for s in states):
-        new.update(status="running", ahead=None,
-                   progress=round(sum(s.get("progress") or 0 for s in states) / len(states)))
+        new.update(
+            status="running", ahead=None, progress=round(sum(s.get("progress") or 0 for s in states) / len(states))
+        )
     else:
         created = [s["created"] for s in states if "created" in s]  # a lost (404) job has none
         first = min(created) if created else None
-        new.update(status="queued", ahead=None if first is None else sum(
-            1 for q in queue_list
-            if q["status"] in ("queued", "running") and q["created"] < first and q["id"] not in tr["wids"]))
+        new.update(
+            status="queued",
+            ahead=None
+            if first is None
+            else sum(
+                1
+                for q in queue_list
+                if q["status"] in ("queued", "running") and q["created"] < first and q["id"] not in tr["wids"]
+            ),
+        )
     return new
 
 
@@ -73,7 +94,7 @@ class TranscribeService:
         if tr_active(job) or not self.store.try_flag(job, "_tr_submitting"):
             raise Conflict("Уже распознаётся")
         try:
-            wids = self._submit_all(job)
+            self._submit_all(job)
         finally:
             self.store.clear_flag(job, "_tr_submitting")
         return job
@@ -90,8 +111,19 @@ class TranscribeService:
                 wids += self.client.submit(str(job_dir(job) / name), str(job_dir(job)), self.formats)
             except WhisperError as e:
                 raise UpstreamError(str(e)) from None
-        self.store.update(job, tr={"status": "queued", "progress": 0, "ahead": None, "wids": wids, "files": [],
-                                   "error": None, "note": None, "started": time.time()})
+        self.store.update(
+            job,
+            tr={
+                "status": "queued",
+                "progress": 0,
+                "ahead": None,
+                "wids": wids,
+                "files": [],
+                "error": None,
+                "note": None,
+                "started": time.time(),
+            },
+        )
         self.storage.save_job(job)
         log.info("[%s] transcription queued in Whisper: %s", job["id"], ", ".join(wids))
         return wids
@@ -110,7 +142,7 @@ class TranscribeService:
         for job in active:
             try:
                 self._poll_job(job, queue_list)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("[%s] transcription poll failed", job["id"])
 
     def _poll_job(self, job: dict, queue_list: list) -> None:
@@ -127,8 +159,12 @@ class TranscribeService:
                     return
         new = next_tr_state(tr, states, queue_list, self.storage.file_entry, time.time())
         if new["status"] in ("done", "error"):
-            log.info("[%s] transcription %s: %s", job["id"], new["status"],
-                     ", ".join(f["name"] for f in new["files"]) or new["error"])
+            log.info(
+                "[%s] transcription %s: %s",
+                job["id"],
+                new["status"],
+                ", ".join(f["name"] for f in new["files"]) or new["error"],
+            )
         self.store.update(job, tr=new)
         if new["status"] != tr["status"]:
             self.storage.save_job(job)

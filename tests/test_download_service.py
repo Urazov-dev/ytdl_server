@@ -1,4 +1,5 @@
 """Download runner and pure helpers (download/service.py) with a fake downloader; no yt-dlp, no network."""
+
 import json
 from pathlib import Path
 
@@ -33,8 +34,17 @@ def env(tmp_path):
 def _job(store, storage, **kw):
     jid = kw.pop("id", "job-1")
     d = storage.create_job_dir(jid)
-    job = {"id": jid, "dir": str(d), "url": "https://example.com/v", "quality": "compat", "status": "queued",
-           "phase": "В очереди", "percent": None, "files": [], "created": 1.0}
+    job = {
+        "id": jid,
+        "dir": str(d),
+        "url": "https://example.com/v",
+        "quality": "compat",
+        "status": "queued",
+        "phase": "В очереди",
+        "percent": None,
+        "files": [],
+        "created": 1.0,
+    }
     job.update(kw)
     store.add(job)
     return job
@@ -114,8 +124,10 @@ def test_cancel_set_before_start_returns_without_touching_job_or_downloader(env)
 
 def test_error_text_is_cleaned_and_partial_files_are_listed(env):
     store, storage = env
-    raw = ("\x1b[0;31mERROR: \x1b[0m[youtube] abc: Video unavailable\x1b[0m; "
-           "please report this issue on https://github.com/yt-dlp/yt-dlp")
+    raw = (
+        "\x1b[0;31mERROR: \x1b[0m[youtube] abc: Video unavailable\x1b[0m; "
+        "please report this issue on https://github.com/yt-dlp/yt-dlp"
+    )
 
     def action(out_dir, events):
         (out_dir / "partial.mp4").write_bytes(b"abc")
@@ -154,8 +166,7 @@ def test_on_info_sets_title_fallback_to_id_and_metadata(env):
     store, storage = env
 
     def action(out_dir, events):
-        events.on_info({"id": "xyz", "title": None, "thumbnail": "t.jpg", "extractor_key": "Youtube",
-                        "duration": 12})
+        events.on_info({"id": "xyz", "title": None, "thumbnail": "t.jpg", "extractor_key": "Youtube", "duration": 12})
 
     job = _job(store, storage)
     run_job(job, store, storage, FakeDownloader(action))
@@ -170,8 +181,16 @@ def test_progress_and_postprocess_events_update_phase(env):
 
     def action(out_dir, events):
         # Asserts inside the action would be swallowed by run_job (it catches Exception), so record instead.
-        events.on_progress({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 200,
-                            "speed": 1.0, "eta": 3, "info_dict": {"vcodec": "none", "title": "T"}})
+        events.on_progress(
+            {
+                "status": "downloading",
+                "downloaded_bytes": 50,
+                "total_bytes": 200,
+                "speed": 1.0,
+                "eta": 3,
+                "info_dict": {"vcodec": "none", "title": "T"},
+            }
+        )
         seen.append((job["phase"], job["percent"]))
         events.on_postprocess({"status": "started"})
         seen.append((job["phase"], job["percent"]))
@@ -216,12 +235,15 @@ def test_progress_fields_none_for_unknown_status():
     assert progress_fields({"status": "started"}, None) is None
 
 
-@pytest.mark.parametrize("d, percent", [
-    ({"downloaded_bytes": 30, "total_bytes": None, "total_bytes_estimate": 60}, 50.0),  # estimate used
-    ({"downloaded_bytes": 30}, None),                                                  # no total at all
-    ({"downloaded_bytes": 30, "total_bytes": 0}, None),                                # no division by zero
-    ({"downloaded_bytes": 1, "total_bytes": 2}, 50.0),                                 # no info_dict
-])
+@pytest.mark.parametrize(
+    "d, percent",
+    [
+        ({"downloaded_bytes": 30, "total_bytes": None, "total_bytes_estimate": 60}, 50.0),  # estimate used
+        ({"downloaded_bytes": 30}, None),  # no total at all
+        ({"downloaded_bytes": 30, "total_bytes": 0}, None),  # no division by zero
+        ({"downloaded_bytes": 1, "total_bytes": 2}, 50.0),  # no info_dict
+    ],
+)
 def test_progress_fields_percent(d, percent):
     f = progress_fields({"status": "downloading", **d}, None)
     assert f["percent"] == percent and f["phase"] == "Скачивание: файл"
@@ -256,19 +278,22 @@ def test_progress_fields_finished_sets_100_and_clears_speed():
     assert progress_fields({"status": "finished"}, None) == {"percent": 100, "speed": None, "eta": None}
 
 
-@pytest.mark.parametrize("raw, expected", [
-    ("ERROR: plain message", "plain message"),
-    ("no prefix here", "no prefix here"),
-    ("\x1b[0;31mERROR: \x1b[0mcoloured", "coloured"),
-    ("ERROR: x; please report this issue on github", "x"),
-    ("mid ERROR: stays", "mid ERROR: stays"),
-    ("", ""),
-    ("ERROR: Видео недоступно ✨", "Видео недоступно ✨"),
-])
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("ERROR: plain message", "plain message"),
+        ("no prefix here", "no prefix here"),
+        ("\x1b[0;31mERROR: \x1b[0mcoloured", "coloured"),
+        ("ERROR: x; please report this issue on github", "x"),
+        ("mid ERROR: stays", "mid ERROR: stays"),
+        ("", ""),
+        ("ERROR: Видео недоступно ✨", "Видео недоступно ✨"),
+    ],
+)
 def test_clean_error_strips_prefix_colours_and_report_tail(raw, expected):
     assert clean_error(RuntimeError(raw)) == expected
 
 
 def test_service_does_not_import_yt_dlp():
     # Layer rule: the service gets its dependencies from build_app, it never loads yt-dlp itself.
-    assert_not_imported('download.service', 'yt_dlp')
+    assert_not_imported("download.service", "yt_dlp")

@@ -7,11 +7,12 @@ Every failure becomes WhisperError; .status is the HTTP code (404 = the Whisper 
 None when the server is unreachable. Messages are shown on the page.
 Easy to break: Whisper reads the file from disk by path, so both servers must see the same folders.
 """
+
 import json
 import urllib.error
 import urllib.request
 
-from transcribe.whisper_error import WhisperError  # noqa: F401 (re-exported)
+from transcribe.whisper_error import WhisperError  # re-exported for callers of the client
 
 
 class WhisperClient:
@@ -22,9 +23,12 @@ class WhisperClient:
         self.timeout = timeout
 
     def _call(self, method: str, path: str, body=None):
-        req = urllib.request.Request(self.url + path, method=method,
-                                     data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(
+            self.url + path,
+            method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json"},
+        )
         if self.api_key:
             req.add_header("Authorization", f"Bearer {self.api_key}")
         try:

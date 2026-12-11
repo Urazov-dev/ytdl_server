@@ -3,6 +3,7 @@
 Every test passes an explicit environ dict (or monkeypatches os.environ), so the real
 environment and the real ytdl.env are never read.
 """
+
 import dataclasses
 from pathlib import Path
 
@@ -48,8 +49,8 @@ def test_env_file_fills_missing_keys_and_environ_wins(tmp_path):
     env_file = _write_env(tmp_path, b"PORT=9200\nHOST=10.0.0.5\n")
     environ = {"YTDL_ENV_FILE": str(env_file), "PORT": "9300"}
     s = load_settings(tmp_path, environ)
-    assert s.port == 9300            # already in environ: env wins
-    assert s.host == "10.0.0.5"      # only in the file: file is used
+    assert s.port == 9300  # already in environ: env wins
+    assert s.host == "10.0.0.5"  # only in the file: file is used
     assert environ["PORT"] == "9300" and environ["HOST"] == "10.0.0.5"  # written with setdefault
 
 
@@ -71,21 +72,25 @@ def test_comments_blank_lines_and_lines_without_equals_are_skipped(tmp_path):
     assert "NOT A SETTING" not in environ
 
 
-@pytest.mark.parametrize("line, attr, expected", [
-    ("  HOST  =  10.2.2.2  ", "host", "10.2.2.2"),                                  # spaces stripped
-    ("WHISPER_API_KEY=abc=def==", "whisper_api_key", "abc=def=="),                  # inner '=' kept
-    ('DOWNLOAD_DIR="E:\\My Storage\\Ytdl"', "download_dir", Path(r"E:\My Storage\Ytdl")),  # quotes removed
-    ("DOWNLOAD_DIR=D:\\Хранилище\\Ytдл", "download_dir", Path("D:\\Хранилище\\Ytдл")),     # read as UTF-8
-    ("WHISPER_URL=", "whisper_url", ""),                                           # empty value hides Whisper
-])
+@pytest.mark.parametrize(
+    "line, attr, expected",
+    [
+        ("  HOST  =  10.2.2.2  ", "host", "10.2.2.2"),  # spaces stripped
+        ("WHISPER_API_KEY=abc=def==", "whisper_api_key", "abc=def=="),  # inner '=' kept
+        ('DOWNLOAD_DIR="E:\\My Storage\\Ytdl"', "download_dir", Path(r"E:\My Storage\Ytdl")),  # quotes removed
+        ("DOWNLOAD_DIR=D:\\Хранилище\\Ytдл", "download_dir", Path("D:\\Хранилище\\Ytдл")),  # read as UTF-8
+        ("WHISPER_URL=", "whisper_url", ""),  # empty value hides Whisper
+    ],
+)
 def test_env_file_line_parsing(tmp_path, line, attr, expected):
     env_file = _write_env(tmp_path, (line + "\n").encode("utf-8"))
     s = load_settings(tmp_path, {"YTDL_ENV_FILE": str(env_file)})
     assert getattr(s, attr) == expected
 
 
-@pytest.mark.parametrize("raw, expected", [("http://h:9000///", "http://h:9000"),
-                                           ("http://h:9000/api/", "http://h:9000/api")])
+@pytest.mark.parametrize(
+    "raw, expected", [("http://h:9000///", "http://h:9000"), ("http://h:9000/api/", "http://h:9000/api")]
+)
 def test_whisper_url_trailing_slashes_are_stripped_and_path_kept(tmp_path, raw, expected):
     s = load_settings(tmp_path, {**_missing_env(tmp_path), "WHISPER_URL": raw})
     assert s.whisper_url == expected
@@ -103,8 +108,9 @@ def test_keep_days_zero_and_fraction(tmp_path):
     assert load_settings(tmp_path, {**_missing_env(tmp_path), "KEEP_DAYS": "0.5"}).keep_days == 0.5
 
 
-@pytest.mark.parametrize("key, bad", [("PORT", "abc"), ("PORT", ""), ("MAX_PARALLEL", "two"),
-                                      ("KEEP_DAYS", "week"), ("MAX_ITEMS", "1.5")])
+@pytest.mark.parametrize(
+    "key, bad", [("PORT", "abc"), ("PORT", ""), ("MAX_PARALLEL", "two"), ("KEEP_DAYS", "week"), ("MAX_ITEMS", "1.5")]
+)
 def test_non_numeric_values_raise_value_error(tmp_path, key, bad):
     with pytest.raises(ValueError):
         load_settings(tmp_path, {**_missing_env(tmp_path), key: bad})
