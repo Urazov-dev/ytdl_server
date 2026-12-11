@@ -36,7 +36,7 @@ def app_env(tmp_path):
         pip.calls += 1
         return pip.result
 
-    def fake_restart():
+    def fake_restart(on_failure):
         pip.restarts += 1
 
     updater = UpdateService(jobs, fake_pip, fake_restart)

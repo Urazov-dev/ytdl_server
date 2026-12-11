@@ -14,7 +14,6 @@ so the fresh version is loaded; ytdl_service.ps1 starts and stops this file by i
 import logging
 import shutil
 import sys
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -52,7 +51,7 @@ def build_app(settings: Settings, script: Path = SCRIPT):
     from transcribe.service import TranscribeService
     from transcribe.whisper_client import WhisperClient
     from update.pip_adapter import pip_update_ytdlp
-    from update.restart import restart_process
+    from update.restart import start_restart
     from update.service import UpdateService
     from web.page import render_page
 
@@ -72,7 +71,7 @@ def build_app(settings: Settings, script: Path = SCRIPT):
     updater = UpdateService(
         jobs,
         pip_update_ytdlp,
-        lambda: threading.Thread(target=restart_process, args=(script, script.parent), daemon=True).start(),
+        lambda on_failure: start_restart(script, script.parent, on_failure),
     )
     version = ytdlp_version()
     app = create_app(

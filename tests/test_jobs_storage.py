@@ -78,11 +78,15 @@ def test_read_saved_scans_both_roots_and_skips_bad_entries(tmp_path):
     good1, good2 = dl / "a", fb / "b"
     for d in (good1, good2, dl / "no-json", dl / "broken", fb / "bad-utf8"):
         d.mkdir(parents=True)
-    (good1 / "job.json").write_text(json.dumps({"id": "a"}), encoding="utf-8")
-    (good2 / "job.json").write_text(json.dumps({"id": "b"}), encoding="utf-8")
+    (good1 / "job.json").write_text(json.dumps({"id": "a", "status": "done", "created": 1.0}), encoding="utf-8")
+    (good2 / "job.json").write_text(json.dumps({"id": "b", "status": "done", "created": 1.0}), encoding="utf-8")
     (dl / "broken" / "job.json").write_text("{not json", encoding="utf-8")
     (fb / "bad-utf8" / "job.json").write_bytes(b"\xff\xfe\x00bad")
     (dl / "stray.txt").write_text("not a folder")
+    (dl / "list-shape").mkdir()
+    (dl / "list-shape" / "job.json").write_text("[1, 2]", encoding="utf-8")  # valid JSON, wrong shape
+    (fb / "no-id").mkdir()
+    (fb / "no-id" / "job.json").write_text(json.dumps({"status": "done", "created": 1.0}), encoding="utf-8")
     found = Storage(dl, fb).read_saved()
     assert sorted(j["id"] for _, j in found) == ["a", "b"]
 
@@ -95,7 +99,9 @@ def test_save_then_read_round_trip(tmp_path):
     st = Storage(tmp_path, tmp_path / "fallback")
     d = tmp_path / "rt"
     d.mkdir()
-    st.save_job({"id": "rt", "dir": str(d), "title": "Лекция: 1/2 «кавычки»", "files": []})
+    st.save_job(
+        {"id": "rt", "dir": str(d), "status": "done", "created": 1.0, "title": "Лекция: 1/2 «кавычки»", "files": []}
+    )
     ((folder, job),) = [x for x in st.read_saved() if x[1]["id"] == "rt"]
     assert folder == d
     assert job["title"] == "Лекция: 1/2 «кавычки»"

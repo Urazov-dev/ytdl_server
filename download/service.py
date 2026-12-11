@@ -86,12 +86,19 @@ class _JobEvents:
         log.error("[%s] %s", self.job["id"], msg)
 
 
-def run_job(job, store, storage, downloader) -> None:
+def _start_unless_cancelled(job: dict) -> bool:
+    """queued -> running unless delete() already cancelled it (run under the store lock)."""
     if job.get("_cancel"):
+        return False
+    job.update(status="running", phase="Получение информации", started=time.time())
+    return True
+
+
+def run_job(job, store, storage, downloader) -> None:
+    if not store.modify(job, _start_unless_cancelled):
         return
     jid = job["id"]
     folder = Path(job["dir"])
-    store.update(job, status="running", phase="Получение информации", started=time.time())
     log.info("[%s] start %s (%s)", jid, job["url"], job["quality"])
     try:
         downloader.download(job["url"], folder, job["quality"], _JobEvents(job, store))
