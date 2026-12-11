@@ -1,4 +1,5 @@
 """JobService (jobs/service.py) with a real JobStore and Storage on temp folders; submit is a recorder."""
+
 import json
 import shutil
 import time
@@ -35,19 +36,35 @@ def make_job(env, status="done", files=("video.mp4",), created=None, **extra):
     for name in files:
         (d / name).write_bytes(b"data:" + name.encode("utf-8"))
         entries.append({"name": name, "size": len(b"data:" + name.encode("utf-8"))})
-    job = {"id": jid, "dir": str(d), "url": "https://example.com/v", "quality": "compat",
-           "status": status, "phase": "Готово", "percent": 100, "title": "t", "files": entries,
-           "created": created if created is not None else time.time()}
+    job = {
+        "id": jid,
+        "dir": str(d),
+        "url": "https://example.com/v",
+        "quality": "compat",
+        "status": status,
+        "phase": "Готово",
+        "percent": 100,
+        "title": "t",
+        "files": entries,
+        "created": created if created is not None else time.time(),
+    }
     job.update(extra)
     env.store.add(job)
     return job
 
 
 # ---- create
-@pytest.mark.parametrize("url", [
-    "", "   ", "ftp://example.com/x", "www.youtube.com/watch?v=1",
-    "javascript:alert(1)", "file:///C:/Windows/win.ini",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "   ",
+        "ftp://example.com/x",
+        "www.youtube.com/watch?v=1",
+        "javascript:alert(1)",
+        "file:///C:/Windows/win.ini",
+    ],
+)
 def test_create_rejects_non_http_links_and_creates_nothing(env, url):
     with pytest.raises(InvalidInput) as ei:
         env.svc.create(url, "compat")
@@ -241,8 +258,11 @@ def test_restore_turns_running_and_queued_into_errors(env):
 
 def test_restore_keeps_done_and_drops_missing_files(env):
     dl = env.storage.download_dir
-    d = _write_saved(dl, "d1", {"id": "d1", "status": "done",
-                                "files": [{"name": "here.mp4", "size": 1}, {"name": "gone.mp4", "size": 1}]})
+    d = _write_saved(
+        dl,
+        "d1",
+        {"id": "d1", "status": "done", "files": [{"name": "here.mp4", "size": 1}, {"name": "gone.mp4", "size": 1}]},
+    )
     (d / "here.mp4").write_bytes(b"x")
     env.svc.restore_saved()
     job = env.store.get("d1")
@@ -252,9 +272,16 @@ def test_restore_keeps_done_and_drops_missing_files(env):
 
 def test_restore_filters_transcript_files_too(env):
     dl = env.storage.download_dir
-    d = _write_saved(dl, "t1", {"id": "t1", "status": "done", "files": [],
-                                "tr": {"status": "done", "files": [{"name": "a.txt", "size": 1},
-                                                                    {"name": "b.txt", "size": 1}]}})
+    d = _write_saved(
+        dl,
+        "t1",
+        {
+            "id": "t1",
+            "status": "done",
+            "files": [],
+            "tr": {"status": "done", "files": [{"name": "a.txt", "size": 1}, {"name": "b.txt", "size": 1}]},
+        },
+    )
     (d / "b.txt").write_bytes(b"x")
     env.svc.restore_saved()
     assert [f["name"] for f in env.store.get("t1")["tr"]["files"]] == ["b.txt"]
@@ -270,8 +297,8 @@ def test_restore_uses_real_folder_location_not_saved_dir(env):
 
 def test_restart_round_trip_save_restore_delete(env):
     job = make_job(env, status="done")
-    env.storage.save_job(job)          # what the worker does at the end of a download
-    env.store.remove(job["id"])        # simulate a process restart: registry is empty again
+    env.storage.save_job(job)  # what the worker does at the end of a download
+    env.store.remove(job["id"])  # simulate a process restart: registry is empty again
     env.svc.restore_saved()
     restored = env.store.get(job["id"])
     assert restored is not None
@@ -355,4 +382,4 @@ def test_cleanup_skips_job_on_offline_drive_and_keeps_registry_entry(env):
 
 def test_service_does_not_import_download():
     # Layer rule: the service gets its dependencies from build_app, it never loads the download feature itself.
-    assert_not_imported('jobs.service', 'download')
+    assert_not_imported("jobs.service", "download")

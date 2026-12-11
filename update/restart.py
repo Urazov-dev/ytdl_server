@@ -6,6 +6,7 @@ restart_process(script, cwd) waits a second (so the HTTP answer reaches the brow
 Easy to break: the new process lives outside the Task Scheduler task (its status may show Ready);
 ytdl_service.ps1 stop still finds it by the script name in its command line.
 """
+
 import logging
 import os
 import subprocess

@@ -1,4 +1,5 @@
 """yt-dlp adapter (download/ytdlp_adapter.py): options, hooks, cancel, logger routing. yt_dlp is faked."""
+
 from typing import ClassVar
 
 import pytest
@@ -68,7 +69,8 @@ def test_build_opts_deep_copies_presets_so_quality_table_is_not_mutated(tmp_path
 
 def test_deno_and_ffmpeg_paths_are_passed_when_set(tmp_path):
     opts = _dl(deno_path=r"C:\Program Files\deno\deno.exe", ffmpeg_path=r"D:\ff mpeg\bin").build_opts(
-        tmp_path, "compat", Events())
+        tmp_path, "compat", Events()
+    )
     assert opts["js_runtimes"] == {"deno": {"path": r"C:\Program Files\deno\deno.exe"}}
     assert opts["ffmpeg_location"] == r"D:\ff mpeg\bin"
 

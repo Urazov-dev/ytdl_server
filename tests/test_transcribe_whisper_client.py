@@ -1,4 +1,5 @@
 """WhisperClient (transcribe/whisper_client.py) error mapping and request shape, with a fake opener."""
+
 import io
 import json
 import urllib.error
@@ -57,8 +58,12 @@ def test_submit_returns_ids_and_sends_path_with_spaces_and_cyrillic():
     assert req.get_method() == "POST"
     assert req.full_url == "http://127.0.0.1:9000/v1/local/transcribe"
     body = json.loads(req.data.decode("utf-8"))
-    assert body == {"path": r"D:\Storage\Ytdl\j1\Лекция 1 [ab].mp4", "output_dir": r"D:\Storage\Ytdl\j1",
-                    "overwrite": True, "formats": "md,srt"}
+    assert body == {
+        "path": r"D:\Storage\Ytdl\j1\Лекция 1 [ab].mp4",
+        "output_dir": r"D:\Storage\Ytdl\j1",
+        "overwrite": True,
+        "formats": "md,srt",
+    }
 
 
 def test_submit_omits_formats_when_empty():
@@ -117,11 +122,14 @@ def test_http_error_with_json_detail_maps_to_status_and_message():
     assert str(ei.value) == "Whisper 404: job not found"
 
 
-@pytest.mark.parametrize("code, body, reason", [
-    (500, b"<html>boom</html>", "Internal Server Error"),          # not JSON
-    (503, None, "Busy"),                                           # no body
-    (422, b'[{"loc": ["body"], "msg": "bad"}]', "Unprocessable"),  # FastAPI list body: .get() fails
-])
+@pytest.mark.parametrize(
+    "code, body, reason",
+    [
+        (500, b"<html>boom</html>", "Internal Server Error"),  # not JSON
+        (503, None, "Busy"),  # no body
+        (422, b'[{"loc": ["body"], "msg": "bad"}]', "Unprocessable"),  # FastAPI list body: .get() fails
+    ],
+)
 def test_http_error_without_json_detail_uses_reason(code, body, reason):
     op = FakeOpener(error=_http_error(code, body, reason=reason))
     with pytest.raises(WhisperError) as ei:
@@ -130,8 +138,9 @@ def test_http_error_without_json_detail_uses_reason(code, body, reason):
     assert str(ei.value) == f"Whisper {code}: {reason}"
 
 
-@pytest.mark.parametrize("err", [urllib.error.URLError("refused"), ConnectionResetError("reset"),
-                                 TimeoutError("timed out")])
+@pytest.mark.parametrize(
+    "err", [urllib.error.URLError("refused"), ConnectionResetError("reset"), TimeoutError("timed out")]
+)
 def test_network_failures_have_no_status_and_name_the_url(err):
     op = FakeOpener(error=err)
     with pytest.raises(WhisperError) as ei:

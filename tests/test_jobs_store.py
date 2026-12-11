@@ -1,4 +1,5 @@
 """Shared job registry (jobs/store.py): add/get/remove, warnings, one-shot flags, thread safety."""
+
 import threading
 
 from jobs.store import JobStore

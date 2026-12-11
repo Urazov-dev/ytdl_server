@@ -1,4 +1,5 @@
 """Restart helper (update/restart.py): detached copy with the update off; os._exit and Popen are faked."""
+
 import os
 import sys
 
@@ -26,7 +27,7 @@ def test_restart_starts_detached_copy_with_update_off_and_exits(monkeypatch, tmp
         restart.restart_process(script, tmp_path)
     assert ei.value.args == (0,)
     assert slept == [1.0]
-    (args, kwargs), = popen_calls
+    ((args, kwargs),) = popen_calls
     assert args[0][0] == sys.executable and args[0][1] == str(script)
     assert kwargs["cwd"] == str(tmp_path)
     assert kwargs["env"]["UPDATE_ON_START"] == "0"

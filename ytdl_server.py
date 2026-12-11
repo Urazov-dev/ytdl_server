@@ -10,6 +10,7 @@ saved jobs, starts the cleanup and transcription loops and runs uvicorn.
 Easy to break: modules that import yt_dlp are imported inside build_app(), after the pip update,
 so the fresh version is loaded; ytdl_service.ps1 starts and stops this file by its name.
 """
+
 import logging
 import shutil
 import sys
@@ -22,20 +23,23 @@ from config import Settings, load_settings
 from runtime.periodic import start_periodic
 from runtime.port_wait import wait_port_free
 
-BASE_DIR = Path(__file__).resolve().parent
+SCRIPT = Path(__file__).resolve()
+BASE_DIR = SCRIPT.parent
 log = logging.getLogger("ytdl")
 
 
 def setup_logging(log_file: str) -> None:
     log.setLevel(logging.INFO)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S")
-    for h in (logging.StreamHandler(sys.stdout),
-              RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8")):
+    for h in (
+        logging.StreamHandler(sys.stdout),
+        RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3, encoding="utf-8"),
+    ):
         h.setFormatter(fmt)
         log.addHandler(h)
 
 
-def build_app(settings: Settings, script: Path = Path(__file__).resolve()):
+def build_app(settings: Settings, script: Path = SCRIPT):
     """Wire every part together. Returns (app, jobs, transcribe)."""
     from api import create_app
     from download.presets import QUALITY
@@ -54,19 +58,30 @@ def build_app(settings: Settings, script: Path = Path(__file__).resolve()):
 
     store = JobStore()
     storage = Storage(settings.download_dir, settings.fallback_dir)
-    downloader = YtdlpDownloader(settings.max_items, settings.deno_path, settings.ffmpeg_path,
-                                 settings.cookies_file)
+    downloader = YtdlpDownloader(settings.max_items, settings.deno_path, settings.ffmpeg_path, settings.cookies_file)
     executor = ThreadPoolExecutor(max_workers=settings.max_parallel)
-    jobs = JobService(store, storage, lambda job: executor.submit(run_job, job, store, storage, downloader),
-                      settings.keep_days, qualities=QUALITY)
+    jobs = JobService(
+        store,
+        storage,
+        lambda job: executor.submit(run_job, job, store, storage, downloader),
+        settings.keep_days,
+        qualities=QUALITY,
+    )
     client = WhisperClient(settings.whisper_url, settings.whisper_api_key) if settings.whisper_url else None
     transcribe = TranscribeService(jobs, store, storage, client, settings.whisper_formats)
-    updater = UpdateService(jobs, pip_update_ytdlp, lambda: threading.Thread(
-        target=restart_process, args=(script, script.parent), daemon=True).start())
+    updater = UpdateService(
+        jobs,
+        pip_update_ytdlp,
+        lambda: threading.Thread(target=restart_process, args=(script, script.parent), daemon=True).start(),
+    )
     version = ytdlp_version()
-    app = create_app(jobs, transcribe, updater,
-                     page=lambda: render_page(QUALITY, version, transcribe.enabled),
-                     health=lambda: health_report(settings, storage, jobs, version))
+    app = create_app(
+        jobs,
+        transcribe,
+        updater,
+        page=lambda: render_page(QUALITY, version, transcribe.enabled),
+        health=lambda: health_report(settings, storage, jobs, version),
+    )
     return app, jobs, transcribe
 
 
@@ -76,18 +91,27 @@ def main() -> None:
     if settings.update_on_start:  # before yt_dlp is imported, so the fresh version is loaded
         from update.pip_adapter import pip_update_ytdlp
         from update.service import update_on_start
+
         update_on_start(pip_update_ytdlp)
 
     import uvicorn
+
     from download.ytdlp_adapter import ytdlp_version
+
     app, jobs, transcribe = build_app(settings)
     jobs.restore_saved()
     start_periodic(jobs.cleanup_expired, 3600)
     start_periodic(transcribe.poll_once, 3, first_delay=3)
     wait_port_free(settings.host, settings.port)
-    log.info("ytdl-server on http://%s:%s  yt-dlp %s  deno=%s  ffmpeg=%s  storage=%s", settings.host, settings.port,
-             ytdlp_version(), settings.deno_path or shutil.which("deno"),
-             settings.ffmpeg_path or shutil.which("ffmpeg"), jobs.storage.current_dir())
+    log.info(
+        "ytdl-server on http://%s:%s  yt-dlp %s  deno=%s  ffmpeg=%s  storage=%s",
+        settings.host,
+        settings.port,
+        ytdlp_version(),
+        settings.deno_path or shutil.which("deno"),
+        settings.ffmpeg_path or shutil.which("ffmpeg"),
+        jobs.storage.current_dir(),
+    )
     uvicorn.run(app, host=settings.host, port=settings.port, log_level="warning")
 
 

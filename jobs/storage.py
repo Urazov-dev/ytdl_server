@@ -6,6 +6,7 @@ the choice is made for every new job (current_dir), so the server switches back 
 Every method swallows OSError where the old code did: a missing drive must not crash a request.
 Easy to break: paths come from job["dir"] and saved names only; never join a name taken from a URL.
 """
+
 import json
 import shutil
 from pathlib import Path
@@ -38,8 +39,7 @@ class Storage:
 
     def save_job(self, job: dict) -> None:
         try:
-            (job_dir(job) / "job.json").write_text(
-                json.dumps(public(job), ensure_ascii=False), encoding="utf-8")
+            (job_dir(job) / "job.json").write_text(json.dumps(public(job), ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
 

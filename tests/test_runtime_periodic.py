@@ -1,4 +1,5 @@
 """Periodic loop (runtime/periodic.py): an exception in one run must not stop the loop."""
+
 import threading
 import time
 

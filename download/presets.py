@@ -8,20 +8,36 @@ never mutate them in place.
 """
 
 QUALITY = {
-    "compat": {"label": "MP4 до 1080p (открывается везде)",
-               "opts": {"format": "bv*+ba/b", "format_sort": ["vcodec:h264", "res:1080", "acodec:m4a"],
-                        "merge_output_format": "mp4"}},
-    "720":    {"label": "MP4 до 720p (меньше размер)",
-               "opts": {"format": "bv*+ba/b", "format_sort": ["vcodec:h264", "res:720", "acodec:m4a"],
-                        "merge_output_format": "mp4"}},
-    "max":    {"label": "Максимум (до 4K, MKV)",
-               "opts": {"format": "bv*+ba/b", "merge_output_format": "mkv"}},
-    "mp3":    {"label": "Только звук MP3",
-               "opts": {"format": "ba/b",
-                        "postprocessors": [{"key": "FFmpegExtractAudio",
-                                            "preferredcodec": "mp3", "preferredquality": "192"}]}},
-    "m4a":    {"label": "Только звук M4A (без перекодирования)",
-               "opts": {"format": "ba[ext=m4a]/ba/b",
-                        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}]}},
+    "compat": {
+        "label": "MP4 до 1080p (открывается везде)",
+        "opts": {
+            "format": "bv*+ba/b",
+            "format_sort": ["vcodec:h264", "res:1080", "acodec:m4a"],
+            "merge_output_format": "mp4",
+        },
+    },
+    "720": {
+        "label": "MP4 до 720p (меньше размер)",
+        "opts": {
+            "format": "bv*+ba/b",
+            "format_sort": ["vcodec:h264", "res:720", "acodec:m4a"],
+            "merge_output_format": "mp4",
+        },
+    },
+    "max": {"label": "Максимум (до 4K, MKV)", "opts": {"format": "bv*+ba/b", "merge_output_format": "mkv"}},
+    "mp3": {
+        "label": "Только звук MP3",
+        "opts": {
+            "format": "ba/b",
+            "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}],
+        },
+    },
+    "m4a": {
+        "label": "Только звук M4A (без перекодирования)",
+        "opts": {
+            "format": "ba[ext=m4a]/ba/b",
+            "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}],
+        },
+    },
 }
 DEFAULT_QUALITY = "compat"

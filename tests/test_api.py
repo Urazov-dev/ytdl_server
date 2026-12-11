@@ -2,6 +2,7 @@
 
 No HTTP server, no httpx: tests/asgi_client.py drives the FastAPI app directly.
 """
+
 import json
 import shutil
 import time
@@ -39,11 +40,14 @@ def app_env(tmp_path):
         pip.restarts += 1
 
     updater = UpdateService(jobs, fake_pip, fake_restart)
-    app = create_app(jobs, transcribe, updater,
-                     page=lambda: "<html>page</html>",
-                     health=lambda: {"ok": True, "active": jobs.active_count()})
-    return SimpleNamespace(app=app, store=store, storage=storage, jobs=jobs, submitted=submitted, pip=pip,
-                           tmp=tmp_path)
+    app = create_app(
+        jobs,
+        transcribe,
+        updater,
+        page=lambda: "<html>page</html>",
+        health=lambda: {"ok": True, "active": jobs.active_count()},
+    )
+    return SimpleNamespace(app=app, store=store, storage=storage, jobs=jobs, submitted=submitted, pip=pip, tmp=tmp_path)
 
 
 _seq = iter(range(10_000))
@@ -56,8 +60,18 @@ def make_job(env, status="done", files=("video.mp4",), **extra):
     for name in files:
         (d / name).write_bytes(f"<{name}>".encode())
         entries.append({"name": name, "size": len(f"<{name}>".encode())})
-    job = {"id": jid, "dir": str(d), "url": "https://example.com/v", "quality": "compat", "status": status,
-           "phase": "Готово", "percent": 100, "title": "t", "files": entries, "created": time.time()}
+    job = {
+        "id": jid,
+        "dir": str(d),
+        "url": "https://example.com/v",
+        "quality": "compat",
+        "status": status,
+        "phase": "Готово",
+        "percent": 100,
+        "title": "t",
+        "files": entries,
+        "created": time.time(),
+    }
     job.update(extra)
     env.store.add(job)
     return job
@@ -98,8 +112,9 @@ def test_post_job_invalid_link_is_400_with_detail(app_env):
     assert app_env.submitted == []
 
 
-@pytest.mark.parametrize("payload", [{}, {"quality": "compat"}, {"url": None}, {"url": "https://x", "quality": None},
-                                     {"url": 123}])
+@pytest.mark.parametrize(
+    "payload", [{}, {"quality": "compat"}, {"url": None}, {"url": "https://x", "quality": None}, {"url": 123}]
+)
 def test_post_job_schema_violations_are_422(app_env, payload):
     r = request(app_env.app, "POST", "/api/jobs", json=payload)
     assert r.status == 422
@@ -125,11 +140,14 @@ def test_download_file_returns_bytes_with_filename_header(app_env):
     assert quote("Лекция 1 [ab].mp4") in r.headers["content-disposition"]
 
 
-@pytest.mark.parametrize("index, status, body", [
-    ("abc", 422, None),                            # not an integer: rejected by the route
-    ("-1", 404, None),                             # negative: never matches the route
-    ("9", 404, {"detail": "Файл не найден"}),     # out of range: service NotFound
-])
+@pytest.mark.parametrize(
+    "index, status, body",
+    [
+        ("abc", 422, None),  # not an integer: rejected by the route
+        ("-1", 404, None),  # negative: never matches the route
+        ("9", 404, {"detail": "Файл не найден"}),  # out of range: service NotFound
+    ],
+)
 def test_bad_file_index_is_rejected(app_env, index, status, body):
     job = make_job(app_env)
     r = request(app_env.app, "GET", f"/api/jobs/{job['id']}/file/{index}")

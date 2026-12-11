@@ -1,4 +1,5 @@
 """Transcription: next_tr_state (pure) and TranscribeService start/poll (fake Whisper client, real JobService)."""
+
 import shutil
 import threading
 import time
@@ -20,8 +21,7 @@ NOW = 5000.0
 
 
 def _tr(**kw):
-    base = {"status": "queued", "progress": 0, "ahead": None, "wids": ["w1"], "files": [], "error": None,
-            "note": None}
+    base = {"status": "queued", "progress": 0, "ahead": None, "wids": ["w1"], "files": [], "error": None, "note": None}
     base.update(kw)
     return base
 
@@ -73,8 +73,11 @@ def test_error_text_is_capped_at_600_characters():
 
 
 def test_running_progress_is_rounded_average_and_missing_progress_counts_as_zero():
-    states = [{"status": "running", "progress": 10}, {"status": "running", "progress": 21},
-              {"status": "queued", "created": 1}]
+    states = [
+        {"status": "running", "progress": 10},
+        {"status": "running", "progress": 21},
+        {"status": "queued", "created": 1},
+    ]
     new = next_tr_state(_tr(wids=["w1", "w2", "w3"]), states, [], _entry, NOW)
     assert new["status"] == "running" and new["progress"] == round((10 + 21 + 0) / 3)
     assert new["ahead"] is None
@@ -83,11 +86,11 @@ def test_running_progress_is_rounded_average_and_missing_progress_counts_as_zero
 def test_queued_ahead_counts_only_older_active_jobs_not_ours():
     states = [{"status": "queued", "created": 100.0}]
     queue = [
-        {"id": "old-active", "status": "running", "created": 50.0},   # ahead
-        {"id": "old-queued", "status": "queued", "created": 60.0},    # ahead
-        {"id": "old-done", "status": "done", "created": 40.0},        # finished: not ahead
-        {"id": "newer", "status": "queued", "created": 200.0},        # behind us
-        {"id": "w1", "status": "queued", "created": 10.0},            # our own job: excluded
+        {"id": "old-active", "status": "running", "created": 50.0},  # ahead
+        {"id": "old-queued", "status": "queued", "created": 60.0},  # ahead
+        {"id": "old-done", "status": "done", "created": 40.0},  # finished: not ahead
+        {"id": "newer", "status": "queued", "created": 200.0},  # behind us
+        {"id": "w1", "status": "queued", "created": 10.0},  # our own job: excluded
     ]
     new = next_tr_state(_tr(wids=["w1"]), states, queue, _entry, NOW)
     assert new["status"] == "queued" and new["ahead"] == 2
@@ -131,8 +134,16 @@ def test_only_states_without_created_give_unknown_place_in_queue():
 
 
 def test_media_files_filters_by_extension_case_insensitive():
-    job = {"files": [{"name": "a.MP4"}, {"name": "b.srt"}, {"name": "Лекция.MKV"}, {"name": "c.opus"},
-                     {"name": "d.json"}, {"name": "noext"}]}
+    job = {
+        "files": [
+            {"name": "a.MP4"},
+            {"name": "b.srt"},
+            {"name": "Лекция.MKV"},
+            {"name": "c.opus"},
+            {"name": "d.json"},
+            {"name": "noext"},
+        ]
+    }
     assert media_files(job) == ["a.MP4", "Лекция.MKV", "c.opus"]
     assert media_files({}) == [] and media_files({"files": None}) == []
 
@@ -186,8 +197,15 @@ def make_done_job(env, names=("video.mp4",), status="done", **extra):
     for n in names:
         (d / n).write_bytes(b"x")
         files.append({"name": n, "size": 1})
-    job = {"id": jid, "dir": str(d), "url": "https://e.x/v", "quality": "compat", "status": status,
-           "files": files, "created": time.time()}
+    job = {
+        "id": jid,
+        "dir": str(d),
+        "url": "https://e.x/v",
+        "quality": "compat",
+        "status": status,
+        "files": files,
+        "created": time.time(),
+    }
     job.update(extra)
     env.store.add(job)
     return job

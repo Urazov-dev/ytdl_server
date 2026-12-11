@@ -6,6 +6,7 @@ inherits the same values) and parses every value once; no other module reads os.
 The entry point calls it and hands values to the parts it builds.
 Easy to break: YTDL_ENV_FILE overrides the env file path (tests point it at a missing file).
 """
+
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,18 +17,18 @@ class Settings:
     host: str
     port: int
     download_dir: Path
-    fallback_dir: Path          # used when download_dir's drive is missing / not writable
+    fallback_dir: Path  # used when download_dir's drive is missing / not writable
     max_parallel: int
-    keep_days: float            # 0 = keep forever
-    max_items: int              # playlist / multi-video tweet limit
+    keep_days: float  # 0 = keep forever
+    max_items: int  # playlist / multi-video tweet limit
     cookies_file: str
-    deno_path: str              # empty = find deno in PATH
-    ffmpeg_path: str            # empty = find ffmpeg in PATH
+    deno_path: str  # empty = find deno in PATH
+    ffmpeg_path: str  # empty = find ffmpeg in PATH
     update_on_start: bool
     log_file: str
-    whisper_url: str            # empty = hide the "Распознать" button
+    whisper_url: str  # empty = hide the "Распознать" button
     whisper_api_key: str
-    whisper_formats: str        # empty = Whisper's default (md,srt)
+    whisper_formats: str  # empty = Whisper's default (md,srt)
 
 
 def _load_env_file(path: Path, environ) -> None:

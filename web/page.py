@@ -6,6 +6,7 @@ page.html holds the HTML, CSS and JS of the whole UI; placeholders: {{OPTIONS}},
 Easy to break: every value the page script inserts into HTML must go through esc() in page.html;
 labels inserted here come from download/presets.py only (trusted constants).
 """
+
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,5 +20,9 @@ def _template() -> str:
 
 def render_page(qualities: dict, version: str, whisper_enabled: bool) -> str:
     opts = "".join(f'<option value="{k}">{v["label"]}</option>' for k, v in qualities.items())
-    return (_template().replace("{{OPTIONS}}", opts).replace("{{VERSION}}", version)
-            .replace("{{WHISPER}}", "true" if whisper_enabled else "false"))
+    return (
+        _template()
+        .replace("{{OPTIONS}}", opts)
+        .replace("{{VERSION}}", version)
+        .replace("{{WHISPER}}", "true" if whisper_enabled else "false")
+    )

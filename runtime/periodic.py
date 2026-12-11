@@ -4,6 +4,7 @@ Layer: adapter (threads). Exports: start_periodic().
 start_periodic(fn, interval, first_delay=0) sleeps first_delay, then calls fn and sleeps interval, forever.
 The entry point uses it for the cleanup loop (1 h) and the transcription poll (3 s).
 """
+
 import logging
 import threading
 import time
@@ -17,7 +18,7 @@ def start_periodic(fn, interval: float, first_delay: float = 0) -> threading.Thr
         while True:
             try:
                 fn()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 log.exception("background loop %s failed", getattr(fn, "__name__", fn))
             time.sleep(interval)
 

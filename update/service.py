@@ -6,6 +6,7 @@ or running (Conflict), runs pip_update() -> (ok, text), raises Failed on a pip e
 calls schedule_restart() (the entry point wires it to a thread running update/restart.py).
 update_on_start(pip_update) is the UPDATE_ON_START=1 step; main() calls it before yt_dlp is imported.
 """
+
 import logging
 
 from errors import Conflict, Failed

@@ -1,4 +1,5 @@
 """Storage adapter (jobs/storage.py) on temp folders: root choice, job.json round trip, file listing."""
+
 import json
 import os
 import string
@@ -62,7 +63,7 @@ def test_save_job_writes_public_fields_only_with_cyrillic_kept(tmp_path):
     job = {"id": "j", "dir": str(d), "title": "Видео ✨ 🎬", "_cancel": True}
     st.save_job(job)
     raw = (d / "job.json").read_text(encoding="utf-8")
-    assert "Видео ✨ 🎬" in raw          # ensure_ascii=False
+    assert "Видео ✨ 🎬" in raw  # ensure_ascii=False
     data = json.loads(raw)
     assert "_cancel" not in data
 
@@ -95,7 +96,7 @@ def test_save_then_read_round_trip(tmp_path):
     d = tmp_path / "rt"
     d.mkdir()
     st.save_job({"id": "rt", "dir": str(d), "title": "Лекция: 1/2 «кавычки»", "files": []})
-    (folder, job), = [x for x in st.read_saved() if x[1]["id"] == "rt"]
+    ((folder, job),) = [x for x in st.read_saved() if x[1]["id"] == "rt"]
     assert folder == d
     assert job["title"] == "Лекция: 1/2 «кавычки»"
 
@@ -104,8 +105,17 @@ def test_list_files_skips_temp_parts_json_and_subfolders_and_sorts(tmp_path):
     st = Storage(tmp_path, tmp_path / "fb")
     d = tmp_path / "job"
     (d / "sub").mkdir(parents=True)
-    names = ["Видео 1 [ab].mp4", "b.mkv", "a b (1).m4a", "clip.MP4.part", "x.ytdl", "job.json",
-             "tmp.TMP", "z.part-Frag3", "sub_file.webm"]
+    names = [
+        "Видео 1 [ab].mp4",
+        "b.mkv",
+        "a b (1).m4a",
+        "clip.MP4.part",
+        "x.ytdl",
+        "job.json",
+        "tmp.TMP",
+        "z.part-Frag3",
+        "sub_file.webm",
+    ]
     for n in names:
         (d / n).write_bytes(b"12")
     files = st.list_files(d)
@@ -113,7 +123,7 @@ def test_list_files_skips_temp_parts_json_and_subfolders_and_sorts(tmp_path):
     assert got == sorted(got)
     assert "Видео 1 [ab].mp4" in got and "a b (1).m4a" in got
     assert "clip.MP4.part" not in got and "x.ytdl" not in got and "job.json" not in got
-    assert "tmp.TMP" not in got            # suffix compare is case-insensitive
+    assert "tmp.TMP" not in got  # suffix compare is case-insensitive
     assert "sub" not in got
     assert all(f["size"] == 2 for f in files)
     assert {".part", ".ytdl", ".json", ".temp", ".tmp"} == SKIP_EXT

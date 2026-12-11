@@ -8,12 +8,13 @@ Cancelled from a hook as soon as events.should_cancel() is true.
 Easy to break: yt_dlp is imported here, so the entry point must run the pip update before importing
 this module; "noplaylist" keeps watch?v=..&list=.. to one video.
 """
+
 import json
 from pathlib import Path
 
 import yt_dlp
 
-from download.cancelled import Cancelled  # noqa: F401 (re-exported)
+from download.cancelled import Cancelled  # re-exported for callers of the adapter
 from download.presets import DEFAULT_QUALITY, QUALITY
 
 
@@ -64,7 +65,7 @@ class YtdlpDownloader:
         opts = {
             "outtmpl": str(Path(out_dir) / "%(title).120B [%(id)s].%(ext)s"),
             "windowsfilenames": True,
-            "noplaylist": True,          # youtube watch?v=..&list=.. -> only the video
+            "noplaylist": True,  # youtube watch?v=..&list=.. -> only the video
             "playlistend": self.max_items,  # multi-video tweets / explicit playlists
             "progress_hooks": [progress],
             "postprocessor_hooks": [postprocess],

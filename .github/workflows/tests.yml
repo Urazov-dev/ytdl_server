@@ -2,7 +2,7 @@
 # Windows only: the service runs on a Windows PC (paths, drive letters, Task Scheduler).
 # Dependencies are not pinned on purpose: the live server installs the latest ones (pip -U),
 # so CI must break when an upstream release breaks it. Actions are pinned by commit SHA.
-# ruff checks tests/ only until the app-code findings are fixed (PROJECT_CONTEXT §1, plugin gaps).
+# ruff settings: ruff.toml (line length 120, default rules of the pinned ruff).
 name: tests
 
 on:
@@ -27,6 +27,8 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check "yt-dlp[default]" fastapi "uvicorn[standard]" pytest "ruff==0.17.7"
       - name: Lint
-        run: python -m ruff check tests
+        run: python -m ruff check .
+      - name: Format
+        run: python -m ruff format --check .
       - name: Tests
         run: python -m pytest -q tests

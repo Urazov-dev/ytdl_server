@@ -7,6 +7,7 @@ becomes {"detail": message} with the error's HTTP status (same shape as HTTPExce
 Endpoints: GET /, POST/GET /api/jobs, GET /api/jobs/{id}/file/{n}, POST /api/jobs/{id}/transcribe,
 GET /api/jobs/{id}/tr/{n}, DELETE /api/jobs/{id}, POST /api/update, GET /health.
 """
+
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
