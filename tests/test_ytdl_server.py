@@ -5,8 +5,8 @@ import threading
 from pathlib import Path
 
 import pytest
-
 from asgi_client import request
+
 from config import load_settings
 
 
@@ -76,6 +76,7 @@ def test_health_route_reports_configured_folders(tmp_path, no_process_calls):
 
 def test_saved_jobs_are_visible_through_the_wired_app_after_restore(tmp_path, no_process_calls):
     import json
+
     import ytdl_server
     settings = _settings(tmp_path)
     d = tmp_path / "fallback" / "old-job"
@@ -96,7 +97,7 @@ def test_build_app_with_unicode_storage_path(tmp_path, no_process_calls, monkeyp
     # The pool would run the real yt-dlp worker against the network; replace the worker with a no-op.
     monkeypatch.setattr(download.service, "run_job", lambda *a, **k: None)
     root = tmp_path / "Хранилище ytdl"
-    app, jobs, _ = ytdl_server.build_app(_settings(tmp_path, DOWNLOAD_DIR=str(root)))
+    app, _, _ = ytdl_server.build_app(_settings(tmp_path, DOWNLOAD_DIR=str(root)))
     r = request(app, "POST", "/api/jobs", json={"url": "https://example.com/v", "quality": "compat"})
     assert r.status == 200
     job_id = r.json()["id"]

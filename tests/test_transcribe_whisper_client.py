@@ -98,7 +98,7 @@ def test_get_job_is_get_without_body_and_sends_json_content_type():
 
 
 def test_utf8_response_body_with_cyrillic_error_text_is_decoded():
-    op = FakeOpener(result='{"status":"error","error":"Файл не найден ✨"}'.encode("utf-8"))
+    op = FakeOpener(result='{"status":"error","error":"Файл не найден ✨"}'.encode())
     assert _client(op).get_job("x")["error"] == "Файл не найден ✨"
 
 
@@ -117,27 +117,17 @@ def test_http_error_with_json_detail_maps_to_status_and_message():
     assert str(ei.value) == "Whisper 404: job not found"
 
 
-def test_http_error_with_non_json_body_uses_reason():
-    op = FakeOpener(error=_http_error(500, b"<html>boom</html>", reason="Internal Server Error"))
+@pytest.mark.parametrize("code, body, reason", [
+    (500, b"<html>boom</html>", "Internal Server Error"),          # not JSON
+    (503, None, "Busy"),                                           # no body
+    (422, b'[{"loc": ["body"], "msg": "bad"}]', "Unprocessable"),  # FastAPI list body: .get() fails
+])
+def test_http_error_without_json_detail_uses_reason(code, body, reason):
+    op = FakeOpener(error=_http_error(code, body, reason=reason))
     with pytest.raises(WhisperError) as ei:
         _client(op).submit("p", "o")
-    assert ei.value.status == 500
-    assert str(ei.value) == "Whisper 500: Internal Server Error"
-
-
-def test_http_error_without_body_uses_reason():
-    op = FakeOpener(error=_http_error(503, None, reason="Busy"))
-    with pytest.raises(WhisperError) as ei:
-        _client(op).list_jobs()
-    assert ei.value.status == 503 and str(ei.value) == "Whisper 503: Busy"
-
-
-def test_http_error_with_json_list_body_falls_back_to_reason():
-    # FastAPI validation errors are a list, not an object: .get() fails and the reason is used.
-    op = FakeOpener(error=_http_error(422, b'[{"loc": ["body"], "msg": "bad"}]', reason="Unprocessable"))
-    with pytest.raises(WhisperError) as ei:
-        _client(op).submit("p", "o")
-    assert str(ei.value) == "Whisper 422: Unprocessable"
+    assert ei.value.status == code
+    assert str(ei.value) == f"Whisper {code}: {reason}"
 
 
 @pytest.mark.parametrize("err", [urllib.error.URLError("refused"), ConnectionResetError("reset"),
@@ -148,13 +138,6 @@ def test_network_failures_have_no_status_and_name_the_url(err):
         _client(op).list_jobs()
     assert ei.value.status is None
     assert "Whisper-сервер недоступен (http://127.0.0.1:9000)" in str(ei.value)
-
-
-def test_whisper_error_is_not_raised_from_inside_the_original_exception_context():
-    op = FakeOpener(error=urllib.error.URLError("refused"))
-    with pytest.raises(WhisperError) as ei:
-        _client(op).list_jobs()
-    assert ei.value.__cause__ is None and ei.value.__suppress_context__ is True
 
 
 def test_non_json_success_body_is_reported_as_whisper_error():

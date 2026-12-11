@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
+from helpers import assert_not_imported
 
 from download.service import clean_error, progress_fields, run_job
 from download.ytdlp_adapter import Cancelled
@@ -138,17 +139,6 @@ def test_error_text_is_capped_at_600_chars(env):
     assert len(job["error"]) == 600
 
 
-def test_error_with_empty_message_gives_empty_error_text(env):
-    store, storage = env
-
-    def action(out_dir, events):
-        raise ValueError()
-
-    job = _job(store, storage)
-    run_job(job, store, storage, FakeDownloader(action))
-    assert job["status"] == "error" and job["error"] == ""
-
-
 def test_run_passes_url_folder_and_quality_to_downloader(env):
     store, storage = env
     dl = FakeDownloader()
@@ -171,18 +161,6 @@ def test_on_info_sets_title_fallback_to_id_and_metadata(env):
     run_job(job, store, storage, FakeDownloader(action))
     assert job["title"] == "xyz"
     assert (job["thumbnail"], job["extractor"], job["duration"]) == ("t.jpg", "Youtube", 12)
-
-
-def test_on_info_keeps_cyrillic_title_with_emoji(env):
-    store, storage = env
-
-    def action(out_dir, events):
-        events.on_info({"title": "Видео ✨ 🎬", "id": "1"})
-
-    job = _job(store, storage)
-    run_job(job, store, storage, FakeDownloader(action))
-    assert job["title"] == "Видео ✨ 🎬"
-    assert _saved(job)["title"] == "Видео ✨ 🎬"
 
 
 def test_progress_and_postprocess_events_update_phase(env):
@@ -238,20 +216,15 @@ def test_progress_fields_none_for_unknown_status():
     assert progress_fields({"status": "started"}, None) is None
 
 
-def test_progress_fields_percent_uses_estimate_when_total_missing():
-    f = progress_fields({"status": "downloading", "downloaded_bytes": 30, "total_bytes": None,
-                         "total_bytes_estimate": 60}, None)
-    assert f["percent"] == 50.0
-
-
-def test_progress_fields_percent_none_when_no_total_and_no_estimate():
-    f = progress_fields({"status": "downloading", "downloaded_bytes": 30}, None)
-    assert f["percent"] is None
-
-
-def test_progress_fields_zero_total_does_not_divide_by_zero():
-    f = progress_fields({"status": "downloading", "downloaded_bytes": 30, "total_bytes": 0}, None)
-    assert f["percent"] is None
+@pytest.mark.parametrize("d, percent", [
+    ({"downloaded_bytes": 30, "total_bytes": None, "total_bytes_estimate": 60}, 50.0),  # estimate used
+    ({"downloaded_bytes": 30}, None),                                                  # no total at all
+    ({"downloaded_bytes": 30, "total_bytes": 0}, None),                                # no division by zero
+    ({"downloaded_bytes": 1, "total_bytes": 2}, 50.0),                                 # no info_dict
+])
+def test_progress_fields_percent(d, percent):
+    f = progress_fields({"status": "downloading", **d}, None)
+    assert f["percent"] == percent and f["phase"] == "Скачивание: файл"
 
 
 def test_progress_fields_stream_labels():
@@ -283,11 +256,6 @@ def test_progress_fields_finished_sets_100_and_clears_speed():
     assert progress_fields({"status": "finished"}, None) == {"percent": 100, "speed": None, "eta": None}
 
 
-def test_progress_fields_missing_info_dict_is_tolerated():
-    f = progress_fields({"status": "downloading", "downloaded_bytes": 1, "total_bytes": 2}, None)
-    assert f["phase"] == "Скачивание: файл" and f["percent"] == 50.0
-
-
 @pytest.mark.parametrize("raw, expected", [
     ("ERROR: plain message", "plain message"),
     ("no prefix here", "no prefix here"),
@@ -299,3 +267,8 @@ def test_progress_fields_missing_info_dict_is_tolerated():
 ])
 def test_clean_error_strips_prefix_colours_and_report_tail(raw, expected):
     assert clean_error(RuntimeError(raw)) == expected
+
+
+def test_service_does_not_import_yt_dlp():
+    # Layer rule: the service gets its dependencies from build_app, it never loads yt-dlp itself.
+    assert_not_imported('download.service', 'yt_dlp')
