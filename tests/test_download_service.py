@@ -310,3 +310,24 @@ def test_run_job_does_not_start_a_job_that_delete_already_cancelled(env):
     run_job(job, store, storage, dl)
     assert dl.calls == []
     assert job["status"] == "cancelled" and job["_cancel"] is True
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_cancel_after_the_last_check_of_the_downloader_still_wins(env, caplog, fails):
+    """delete() answers "cancelled" while the last file is written: the run must not end as done or error."""
+    store, storage = env
+    job = _job(store, storage)
+    service = JobService(store, storage, submit=lambda job: None, keep_days=0, qualities=QUALITY)
+
+    def action(out_dir, events):
+        (out_dir / "a.mp4").write_bytes(b"x")
+        assert service.delete(job["id"]) == {"ok": True, "cancelled": True}
+        if fails:
+            raise RuntimeError("the connection was cut")
+
+    run_job(job, store, storage, FakeDownloader(action))
+
+    assert (job["status"], job["phase"]) == ("cancelled", "Отменено")
+    assert "error" not in job
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
+    assert not Path(job["dir"]).exists()
