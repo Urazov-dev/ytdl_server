@@ -1,0 +1,30 @@
+/*
+  Parts of this page that the shared design has no component for: the page width, a download, its progress bar.
+  Layer: components of this page. Main classes: row, error, job, meta, files, bar. Depends on: tokens.css and
+  components.css, inlined before it by page.py. Breaks easily: tokens only, no colour literals; see DESIGN.md,
+  "This project".
+*/
+:root { --page-width: 800px; }
+.main { margin-inline: auto; }
+.card { display: grid; gap: var(--space-3); }
+.row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.row > .field { flex: 1 1 200px; }
+.error { color: var(--color-danger); font: var(--text-label); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
+#jobs { display: grid; gap: var(--space-3); }
+
+.job { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
+.job > img { width: 120px; height: 68px; object-fit: cover; border-radius: var(--radius-sm); background: var(--color-line); }
+.job > .body { display: grid; grid-column: 2; gap: var(--space-2); }
+.job > .body:first-child { grid-column: 1 / 3; }
+.job > .x { grid-column: 3; }
+.job .title { font-weight: 500; overflow-wrap: anywhere; }
+.meta { color: var(--color-text-muted); font: var(--text-label); font-weight: 400; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.files { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.files:empty { display: none; }
+
+.bar { height: var(--space-2); overflow: hidden; border-radius: var(--radius-sm); background: var(--color-line); }
+.bar > i { display: block; height: 100%; background: var(--color-accent); }
+.bar.ind > i { animation: ind 1.2s infinite linear; }
+@keyframes ind { from { margin-inline-start: -30%; } to { margin-inline-start: 100%; } }
+
+@media (width < 520px) { .job > img { width: 84px; height: 48px; } }

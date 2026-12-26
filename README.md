@@ -14,7 +14,7 @@ The web page itself is in Russian; button names below are given as they appear o
 - **Queue and progress**: several downloads at once, speed, time left, cancel. The list survives a server restart.
 - **Playlists and tweets with several videos** (up to `MAX_ITEMS`). A `watch?v=…&list=…` link downloads only the video itself.
 - **Shortcuts**: `http://<IP>:9100/?url=<link>` for "Share" on iPhone/Android or for a bookmarklet.
-- **📝 Распознать (Transcribe)**: one button sends the downloaded file to the [Whisper server](https://github.com/Urazov-dev/whisper_server) on the same PC. The `.md`/`.srt` text appears next to the video.
+- **Распознать (Transcribe)**: one button sends the downloaded file to the [Whisper server](https://github.com/Urazov-dev/whisper_server) on the same PC. The `.md`/`.srt` text appears next to the video.
 - **Storage with a fallback**: `D:\Storage\Ytdl`; without drive D: the `downloads` folder next to the server; files are deleted after `KEEP_DAYS` days.
 - **Windows service**: a Task Scheduler task that starts with the PC without logon; yt-dlp is updated on every start and by a button on the page.
 - **Cookies** (`cookies.txt`) help with 18+ videos, private accounts and the "confirm you're not a bot" check (no guarantee).
@@ -51,11 +51,11 @@ Python and ffmpeg must be on PATH (already there for Whisper). The script instal
   Without drive D they go to `C:\Projects\ytdl-server\downloads\`; the check runs on every new download,
   so once the drive is back the server writes to D again. Files on a disconnected drive
   are not served (error «Папка недоступна», folder unavailable), are not removed by the cleanup and show up again after `restart`.
-- **📝 Распознать (Transcribe)** sends the downloaded file to the Whisper server on the same PC (`C:\Projects\whisper-server`, port 9000).
+- **Распознать (Transcribe)** sends the downloaded file to the Whisper server on the same PC (`C:\Projects\whisper-server`, port 9000).
   The file is not downloaded again: Whisper reads it from disk. The card shows "in the Whisper queue (N jobs ahead)"
   and the percentage; then purple **📝 MD / 📝 SRT** buttons with the text appear. The texts are in the same folder as the video.
   Whisper runs jobs one by one: if it is busy with a large batch, the file waits for it to finish.
-  **↻ Распознать заново (Transcribe again)** overwrites the texts. Restarting ytdl-server does not interrupt a transcription.
+  **Распознать заново (Transcribe again)** overwrites the texts. Restarting ytdl-server does not interrupt a transcription.
 - ✕ cancels a download or deletes the file from the server. Files are deleted by themselves after `KEEP_DAYS` days
   (together with their texts; a file waiting for transcription is not deleted).
 - The link `http://192.168.x.x:9100/?url=<link>` adds a download at once — use it for an
@@ -103,7 +103,7 @@ Cookies are a login to your account: keep the file on this PC only. Better take 
 FastAPI + yt-dlp as a library. `ytdl_server.py` is the entry point (the service starts it); it wires
 the modules: `config.py` (settings), `api.py` (HTTP routes), `jobs/` (job registry, `job.json` storage, lifecycle),
 `download/` (quality presets, yt-dlp adapter, job runner), `transcribe/` (Whisper client and polling),
-`update/` (pip update and restart), `web/` (the page, `page.html`), `health.py`. A queue (`MAX_PARALLEL` threads), progress through
+`update/` (pip update and restart), `web/` (the page, `page.html`, with its styles; the look is described in `DESIGN.md`), `health.py`. A queue (`MAX_PARALLEL` threads), progress through
 progress hooks, each download in its own folder `<storage>\<id>\` (path in the job's `dir` field) with `job.json` (the list survives a restart).
 Endpoints: `GET /`, `POST /api/jobs {url, quality}`, `GET /api/jobs`, `GET /api/jobs/{id}/file/{n}`,
 `POST /api/jobs/{id}/transcribe`, `GET /api/jobs/{id}/tr/{n}`, `DELETE /api/jobs/{id}`, `POST /api/update`, `GET /health`.
