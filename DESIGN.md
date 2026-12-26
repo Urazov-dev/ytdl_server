@@ -327,6 +327,7 @@ and the first two files come from a shared kit and are not edited here (`ui-kit.
 - `--page-width` is 800px here and not 1200px: the page is a form and one list.
 - The fonts are not bundled, the page shows the system font: it is one self-contained document.
 - Language: Russian.
+- Browsers from 2024 on (`light-dark()`): Chrome 123, Firefox 120, Safari 17.5.
 
 | Component | Class | Rules |
 |---|---|---|

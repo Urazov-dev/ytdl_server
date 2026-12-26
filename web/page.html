@@ -52,7 +52,7 @@ function render(jobs){
       <div class="body"><div class="title">${esc(j.title||j.url)}</div>
       <div class="meta">${badge} ${meta}</div>
       ${bar}${j.error?`<div class="error">${esc(j.error)}</div>`:''}<div class="files">${files}${trPart(j)}</div>${trStatus(j)}</div>
-      <button class="btn btn-sm btn-text x" type="button" title="${active?'Отменить загрузку':'Удалить с сервера'}" onclick="del('${j.id}')">${active?'Отменить':'Удалить'}</button></div>`}).join('');
+      <button class="btn btn-sm btn-text x" type="button" title="${active?'Отменить загрузку':'Удалить с сервера'}" aria-label="${active?'Отменить':'Удалить'}: ${esc(j.title||j.url)}" onclick="del('${j.id}')">${active?'Отменить':'Удалить'}</button></div>`}).join('');
 }
 // "Распознать": send the downloaded file to the Whisper server on the same PC
 const WHISPER={{WHISPER}};

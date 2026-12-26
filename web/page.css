@@ -1,11 +1,15 @@
-/* Parts of this page that the shared design has no component for. Tokens only; see DESIGN.md, "This project". */
+/*
+  Parts of this page that the shared design has no component for: the page width, a download, its progress bar.
+  Layer: components of this page. Main classes: row, error, job, meta, files, bar. Depends on: tokens.css and
+  components.css, inlined before it by page.py. Breaks easily: tokens only, no colour literals; see DESIGN.md,
+  "This project".
+*/
 :root { --page-width: 800px; }
 .main { margin-inline: auto; }
 .card { display: grid; gap: var(--space-3); }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .row > .field { flex: 1 1 200px; }
 .error { color: var(--color-danger); font: var(--text-label); font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
-.error:empty { display: none; }
 #jobs { display: grid; gap: var(--space-3); }
 
 .job { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
