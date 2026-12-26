@@ -2,10 +2,11 @@
 
 Layer: service. Exports: run_job(), progress_fields(), clean_error().
 run_job(job, store, storage, downloader) is what the worker pool executes for each job; it
-changes the job only through store.update / add_warning and saves job.json at the end.
+changes the job only through store.update / modify / add_warning and saves job.json at the end.
 progress_fields() and clean_error() are pure and carry the page texts (Russian).
 Easy to break: a cancelled job's folder is removed here; the cancel flag is job["_cancel"],
-set by jobs/service.py delete().
+set by jobs/service.py delete(). It is read once more, under the lock, when the end is written:
+delete() has already told the page "cancelled", so "done" or "error" must not come after it.
 """
 
 import logging
@@ -94,6 +95,14 @@ def _start_unless_cancelled(job: dict) -> bool:
     return True
 
 
+def _end(job: dict, fields: dict) -> bool:
+    """Write the end of a run; False when delete() cancelled it before (run under the store lock)."""
+    if job.get("_cancel"):
+        return False
+    job.update(fields)
+    return True
+
+
 def run_job(job, store, storage, downloader) -> None:
     if not store.modify(job, _start_unless_cancelled):
         return
@@ -105,14 +114,18 @@ def run_job(job, store, storage, downloader) -> None:
         files = storage.list_files(folder)
         if not files:
             raise RuntimeError("Файл не появился после скачивания")
-        store.update(job, status="done", phase="Готово", percent=100, files=files, finished=time.time())
+        done = {"status": "done", "phase": "Готово", "percent": 100, "files": files, "finished": time.time()}
+        if not store.modify(job, lambda j: _end(j, done)):
+            raise Cancelled
         log.info("[%s] done: %s", jid, ", ".join(f["name"] for f in files))
     except Cancelled:
         store.update(job, status="cancelled", phase="Отменено")
         log.info("[%s] cancelled", jid)
     except Exception as e:  # noqa: BLE001
         msg = clean_error(e)
-        store.update(job, status="error", phase="Ошибка", error=msg[:600], files=storage.list_files(folder))
+        failed = {"status": "error", "phase": "Ошибка", "error": msg[:600], "files": storage.list_files(folder)}
+        if not store.modify(job, lambda j: _end(j, failed)):
+            store.update(job, status="cancelled", phase="Отменено")
         log.error("[%s] failed: %s", jid, msg)
     finally:
         storage.save_job(job)
