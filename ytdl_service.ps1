@@ -94,13 +94,19 @@ function Start-Server {
     else { Write-Host "No answer from /health. See: .\ytdl_service.ps1 log" }
 }
 
+function Test-TaskRunning {
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    return [bool]($task -and $task.State -eq 'Running')
+}
+
 function Stop-Server {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-ServerProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     # A killed process stays in the list for some seconds; a start in that time would say "Already running" and do nothing.
+    # The task can count as running a little longer than its process, and Windows ignores a start in that time.
     $end = (Get-Date).AddSeconds(30)
-    while (Get-ServerProcesses) {
-        if ((Get-Date) -gt $end) { throw "The server does not end, process $((Get-ServerProcesses).ProcessId -join ', ')." }
+    while ((Get-ServerProcesses) -or (Test-TaskRunning)) {
+        if ((Get-Date) -gt $end) { throw "The server does not end. Processes left: $(@(Get-ServerProcesses).Count). Task still running: $(Test-TaskRunning)." }
         Start-Sleep -Milliseconds 500
     }
     Write-Host 'Stopped.'
