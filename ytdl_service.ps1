@@ -106,7 +106,7 @@ function Stop-Server {
     # The task can count as running a little longer than its process, and Windows ignores a start in that time.
     $end = (Get-Date).AddSeconds(30)
     while ((Get-ServerProcesses) -or (Test-TaskRunning)) {
-        if ((Get-Date) -gt $end) { throw "The server does not end, process $((Get-ServerProcesses).ProcessId -join ', '), task running: $(Test-TaskRunning)." }
+        if ((Get-Date) -gt $end) { throw "The server does not end. Processes left: $(@(Get-ServerProcesses).Count). Task still running: $(Test-TaskRunning)." }
         Start-Sleep -Milliseconds 500
     }
     Write-Host 'Stopped.'
