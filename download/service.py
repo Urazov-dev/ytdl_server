@@ -124,9 +124,11 @@ def run_job(job, store, storage, downloader) -> None:
     except Exception as e:  # noqa: BLE001
         msg = clean_error(e)
         failed = {"status": "error", "phase": "Ошибка", "error": msg[:600], "files": storage.list_files(folder)}
-        if not store.modify(job, lambda j: _end(j, failed)):
+        if store.modify(job, lambda j: _end(j, failed)):
+            log.error("[%s] failed: %s", jid, msg)
+        else:
             store.update(job, status="cancelled", phase="Отменено")
-        log.error("[%s] failed: %s", jid, msg)
+            log.info("[%s] cancelled", jid)
     finally:
         storage.save_job(job)
         if job["status"] == "cancelled":
