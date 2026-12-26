@@ -97,6 +97,12 @@ function Start-Server {
 function Stop-Server {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-ServerProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # A killed process stays in the list for some seconds; a start in that time would say "Already running" and do nothing.
+    $end = (Get-Date).AddSeconds(30)
+    while (Get-ServerProcesses) {
+        if ((Get-Date) -gt $end) { throw "The server does not end, process $((Get-ServerProcesses).ProcessId -join ', ')." }
+        Start-Sleep -Milliseconds 500
+    }
     Write-Host 'Stopped.'
 }
 
@@ -153,7 +159,7 @@ switch ($Command.ToLower()) {
 
     'start'    { Start-Server }
     'stop'     { Stop-Server }
-    'restart'  { Stop-Server; Start-Sleep 2; Start-Server }
+    'restart'  { Stop-Server; Start-Server }
     'firewall' { Install-Firewall }
 
     'update' {
@@ -181,7 +187,7 @@ switch ($Command.ToLower()) {
 
     'uninstall' {
         Assert-Admin
-        Stop-Server
+        try { Stop-Server } catch { Write-Warning $_ }  # the task and the rule must go in any case
         Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
         Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         Write-Host 'Task and firewall rule removed. Files are kept.'
