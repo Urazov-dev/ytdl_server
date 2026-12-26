@@ -103,6 +103,15 @@ def _end(job: dict, fields: dict) -> bool:
     return True
 
 
+def _files_left(storage, folder: Path) -> list:
+    """What a failed run left behind; the drive itself may be the thing that failed."""
+    try:
+        return storage.list_files(folder)
+    except OSError as e:
+        log.warning("cannot list %s: %s", folder, e)
+        return []
+
+
 def run_job(job, store, storage, downloader) -> None:
     if not store.modify(job, _start_unless_cancelled):
         return
@@ -123,7 +132,7 @@ def run_job(job, store, storage, downloader) -> None:
         log.info("[%s] cancelled", jid)
     except Exception as e:  # noqa: BLE001
         msg = clean_error(e)
-        failed = {"status": "error", "phase": "Ошибка", "error": msg[:600], "files": storage.list_files(folder)}
+        failed = {"status": "error", "phase": "Ошибка", "error": msg[:600], "files": _files_left(storage, folder)}
         if store.modify(job, lambda j: _end(j, failed)):
             log.error("[%s] failed: %s", jid, msg)
         else:

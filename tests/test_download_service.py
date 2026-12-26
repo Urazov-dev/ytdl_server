@@ -331,3 +331,19 @@ def test_cancel_after_the_last_check_of_the_downloader_still_wins(env, caplog, f
     assert "error" not in job
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
     assert not Path(job["dir"]).exists()
+
+
+def test_a_drive_that_is_gone_ends_the_job_as_error_with_the_first_reason(env, monkeypatch):
+    """Risk: listing the folder fails too, and the job stays "running" until the next restart."""
+    store, storage = env
+    job = _job(store, storage)
+
+    def gone(folder):
+        raise OSError("the device is not ready")
+
+    def action(out_dir, events):
+        monkeypatch.setattr(storage, "list_files", gone)
+        raise RuntimeError("cannot write")
+
+    run_job(job, store, storage, FakeDownloader(action))
+    assert (job["status"], job["error"], job["files"]) == ("error", "cannot write", [])
