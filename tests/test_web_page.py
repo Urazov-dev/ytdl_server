@@ -16,8 +16,8 @@ def html():
 
 def test_render_fills_every_placeholder():
     html = render_page(QUALITY, "2026.1.1", True)
-    # CSS legitimately contains "}}", so check the three real placeholder tokens only.
-    for token in ("{{OPTIONS}}", "{{VERSION}}", "{{WHISPER}}"):
+    # CSS legitimately contains "}}", so check the four real placeholder tokens only.
+    for token in ("{{STYLE}}", "{{OPTIONS}}", "{{VERSION}}", "{{WHISPER}}"):
         assert token not in html
     assert "2026.1.1" in html
 
@@ -48,3 +48,17 @@ def test_download_still_starts_by_form_submit_and_url_query(html):
     assert re.search(r"await add\(\$\('#url'\)\.value,\s*\$\('#q'\)\.value\)", html)
     assert re.search(r"if\(qs\.get\('url'\)\)\s*\{\s*add\(qs\.get\('url'\)", html)
     assert "history.replaceState(null,'','/')" in html
+
+
+def test_own_styles_come_after_the_shared_ones(html):
+    # Risk: in another order the page loses its width, or the script breaks out of the style element.
+    assert html.index("--page-width: 1200px") < html.index("--page-width: 800px") < html.index("</style>")
+    assert html.count("</style>") == 1
+
+
+def test_every_class_of_the_page_has_a_style(html):
+    # Risk: a renamed class of the shared design leaves a control without a look.
+    style, page = html.split("</style>")
+    names = {name for group in re.findall(r'class="([^"]*)"', page) for name in re.sub(r"\$\{.*?\}", "", group).split()}
+    assert "btn" in names
+    assert {name for name in names if not re.search(rf"\.{re.escape(name)}\b", style)} == set()

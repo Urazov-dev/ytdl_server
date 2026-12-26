@@ -103,7 +103,7 @@ Cookies are a login to your account: keep the file on this PC only. Better take 
 FastAPI + yt-dlp as a library. `ytdl_server.py` is the entry point (the service starts it); it wires
 the modules: `config.py` (settings), `api.py` (HTTP routes), `jobs/` (job registry, `job.json` storage, lifecycle),
 `download/` (quality presets, yt-dlp adapter, job runner), `transcribe/` (Whisper client and polling),
-`update/` (pip update and restart), `web/` (the page, `page.html`), `health.py`. A queue (`MAX_PARALLEL` threads), progress through
+`update/` (pip update and restart), `web/` (the page, `page.html`, with its styles; the look is described in `DESIGN.md`), `health.py`. A queue (`MAX_PARALLEL` threads), progress through
 progress hooks, each download in its own folder `<storage>\<id>\` (path in the job's `dir` field) with `job.json` (the list survives a restart).
 Endpoints: `GET /`, `POST /api/jobs {url, quality}`, `GET /api/jobs`, `GET /api/jobs/{id}/file/{n}`,
 `POST /api/jobs/{id}/transcribe`, `GET /api/jobs/{id}/tr/{n}`, `DELETE /api/jobs/{id}`, `POST /api/update`, `GET /health`.
